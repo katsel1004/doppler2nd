@@ -1,0 +1,1417 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>도플러 효과 진동수 측정기</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Noto Sans KR -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    /* 안드로이드 크롬 당겨서 새로고침(Pull-to-Refresh) 차단: 오프라인 상태에서 실수로 새로고침 방지 */
+    html, body {
+      overscroll-behavior: none;
+      font-family: 'Inter', 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    /* 커스텀 스크롤바 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col">
+
+  <!-- 상단 헤더: 제목 및 오프라인 보안 상태 표시줄 -->
+  <header class="bg-white border-b border-slate-200 px-4 py-2.5 shadow-sm sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      <!-- 좌측 타이틀 -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm shrink-0">
+          <!-- 음파 SVG 아이콘 -->
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2z" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight">도플러 효과 진동수 측정기</h1>
+          </div>
+          <p class="text-xs text-slate-500 hidden sm:block">2026-2학기 역학과 에너지 수행평가 · 정지 기준 진동수 및 시간-진동수 그래프 분석</p>
+        </div>
+      </div>
+
+      <!-- 우측 보안 모드 및 유틸리티 버튼 -->
+      <div class="flex items-center gap-2">
+        <!-- 네트워크 오프라인 보안 배지 -->
+        <div id="networkBadge" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-colors">
+          <span id="networkDot" class="w-2.5 h-2.5 rounded-full"></span>
+          <span id="networkText">네트워크 확인 중...</span>
+        </div>
+
+        <!-- 전체화면 전환 버튼 -->
+        <button id="btnFullscreen" type="button" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-900 text-white transition active:scale-95">
+          전체화면
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 메인 작업 공간 (태블릿 가로 화면 최적화 2단 그리드) -->
+  <main class="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-4 grid grid-cols-1 lg:grid-cols-12 gap-4">
+
+    <!-- 좌측 영역 (7컬럼): 실시간 진동수 계기판 + f-t 그래프 + 제어 버튼 -->
+    <section class="lg:col-span-7 flex flex-col gap-3">
+
+      <!-- 상단 3종 수치 계기판 -->
+      <div class="grid grid-cols-3 gap-2.5 sm:gap-3">
+        <!-- 카드 1: 정지 기준 진동수 직접 입력 (과정 3) -->
+        <div id="cardF0" class="bg-white rounded-2xl p-3 sm:p-3.5 border-2 border-emerald-200 shadow-sm flex flex-col justify-between transition-colors">
+          <div class="flex items-center justify-between gap-1">
+            <span class="text-xs font-bold text-emerald-800">정지 기준 (<span class="italic">f</span><sub>0</sub>)</span>
+            <span class="text-[11px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700">과정 3 입력</span>
+          </div>
+          <div class="my-1.5 flex items-center gap-1.5">
+            <div class="relative flex-1 min-w-0">
+              <input id="inputF0" type="number" step="0.1" inputmode="decimal" placeholder="측정값"
+                class="w-full rounded-xl border border-slate-300 bg-slate-50 pl-2.5 pr-7 py-1 text-base sm:text-lg font-extrabold text-slate-900 tabular-nums focus:outline-none focus:border-emerald-500 focus:bg-white" />
+              <span class="absolute right-2 top-1/2 -translate-y-1/2 text-[11px] font-bold text-slate-400 pointer-events-none">Hz</span>
+            </div>
+            <button id="btnApplyF0" type="button" class="shrink-0 py-1.5 px-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm transition active:scale-95">
+              적용
+            </button>
+          </div>
+          <div id="f0StatusText" class="text-[11px] font-semibold text-amber-700 truncate">
+            정지 상태 측정 후 값을 입력하세요
+          </div>
+        </div>
+
+        <!-- 카드 2: 실시간 측정 진동수 -->
+        <div id="cardLiveFreq" class="bg-white rounded-2xl p-3 sm:p-3.5 border-2 border-indigo-200 shadow-sm flex flex-col justify-between transition-colors">
+          <div class="flex items-center justify-between gap-1">
+            <span class="text-xs font-bold text-indigo-700">현재 진동수 (<span class="italic">f</span>)</span>
+            <span id="signalBadge" class="text-[11px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-500">대기 중</span>
+          </div>
+          <div class="my-1 flex items-baseline gap-1">
+            <span id="displayLiveFreq" class="text-2xl sm:text-3xl font-extrabold text-slate-900 tabular-nums">----.-</span>
+            <span class="text-xs font-bold text-slate-400">Hz</span>
+          </div>
+          <div id="motionStateText" class="text-xs font-bold text-slate-500 truncate">
+            마이크 시작 후 버저를 켜세요
+          </div>
+        </div>
+
+        <!-- 카드 3: 기준 대비 변화량 (Δf) -->
+        <div class="bg-white rounded-2xl p-3 sm:p-3.5 border border-slate-200 shadow-sm flex flex-col justify-between">
+          <div class="flex items-center justify-between gap-1">
+            <span class="text-xs font-bold text-slate-500">진동수 차이 (Δ<span class="italic">f</span>)</span>
+            <span class="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600"><span class="italic">f</span> - <span class="italic">f</span><sub>0</sub></span>
+          </div>
+          <div class="my-1 flex items-baseline gap-1">
+            <span id="displayDeltaFreq" class="text-xl sm:text-2xl font-extrabold text-slate-400 tabular-nums">--.-</span>
+            <span class="text-xs font-bold text-slate-400">Hz</span>
+          </div>
+          <div class="text-[11px] text-slate-500 truncate">
+            다가감(+) / 멀어짐(-)
+          </div>
+        </div>
+      </div>
+
+      <!-- 실시간 시간-진동수(f-t) 그래프 컨테이너 -->
+      <div class="bg-white rounded-2xl p-3 sm:p-4 border border-slate-200 shadow-sm flex-1 flex flex-col">
+        <!-- 그래프 상단 툴바 -->
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <div class="flex items-center gap-2">
+            <h2 class="text-sm font-extrabold text-slate-800">시간-진동수 그래프 (<span class="italic">f–t</span>)</h2>
+            <span id="graphModePill" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">정지됨</span>
+          </div>
+
+          <!-- 그래프 Y축 범위 및 시간창 선택 -->
+          <div class="flex items-center gap-1.5 text-xs">
+            <label for="ySpanSelect" class="text-slate-500 font-semibold">세로축 범위:</label>
+            <select id="ySpanSelect" class="rounded-lg border border-slate-300 bg-slate-50 px-2 py-1 font-bold text-slate-700 focus:outline-none focus:border-indigo-500">
+              <option value="40">f₀ ± 40 Hz (정밀)</option>
+              <option value="60" selected>f₀ ± 60 Hz (표준)</option>
+              <option value="100">f₀ ± 100 Hz (넓게)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- 캔버스 래퍼 -->
+        <div id="canvasWrapper" class="relative w-full h-64 sm:h-72 lg:h-80 rounded-xl overflow-hidden border border-slate-200 bg-slate-950 touch-none">
+          <canvas id="freqCanvas" class="w-full h-full block"></canvas>
+
+          <!-- 그래프 터치 시 나타나는 선택 포인트 인스펙터 바 -->
+          <div id="scrubToolbar" class="hidden absolute bottom-2 left-2 right-2 bg-slate-900/95 text-white backdrop-blur-sm border border-slate-700 rounded-xl p-2 flex flex-wrap items-center justify-between gap-2 shadow-lg">
+            <div class="text-xs font-bold flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">터치 선택 지점</span>
+              <span id="scrubReadout" class="tabular-nums text-sm text-white">2450.0 Hz (0.0 Hz)</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button id="btnAssignApproach" type="button" class="px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition active:scale-95">
+                다가갈 때로 지정
+              </button>
+              <button id="btnAssignRecede" type="button" class="px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition active:scale-95">
+                멀어질 때로 지정
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 범례 및 안내 -->
+        <div class="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+          <div class="flex items-center gap-3">
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span> 다가갈 때 (<span class="italic">f</span> &gt; <span class="italic">f</span><sub>0</sub>)</span>
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400 inline-block"></span> 정지 기준 (<span class="italic">f</span><sub>0</sub>)</span>
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-sky-400 inline-block"></span> 멀어질 때 (<span class="italic">f</span> &lt; <span class="italic">f</span><sub>0</sub>)</span>
+          </div>
+          <span class="font-medium text-slate-600">※ 일시정지 후 그래프를 터치하면 원하는 지점을 직접 선택할 수 있습니다.</span>
+        </div>
+
+        <!-- 주요 제어 버튼 행 -->
+        <div class="mt-3 grid grid-cols-3 gap-2.5">
+          <button id="btnStart" type="button" class="py-3 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-sm shadow-sm transition active:scale-95 flex items-center justify-center gap-1.5">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 20 20" fill="currentColor">
+              <path fill-rule="evenodd" d="M7 4a3 3 0 016 0v4a3 3 0 11-6 0V4zm4 10.93A7.001 7.001 0 0017 8a1 1 0 10-2 0A5 5 0 015 8a1 1 0 00-2 0 7.001 7.001 0 006 6.93V17H6a1 1 0 100 2h8a1 1 0 100-2h-3v-2.07z" clip-rule="evenodd" />
+            </svg>
+            <span>측정 시작</span>
+          </button>
+
+          <button id="btnPause" type="button" disabled class="py-3 px-3 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:bg-slate-200 disabled:text-slate-400 text-white font-extrabold text-sm shadow-sm transition active:scale-95 flex items-center justify-center gap-1.5">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 20 20" fill="currentColor">
+              <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zM7 8a1 1 0 012 0v4a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v4a1 1 0 102 0V8a1 1 0 00-1-1z" clip-rule="evenodd" />
+            </svg>
+            <span>일시정지·피크확인</span>
+          </button>
+
+          <button id="btnClear" type="button" class="py-3 px-3 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-extrabold text-sm transition active:scale-95 flex items-center justify-center gap-1.5">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 20 20" fill="currentColor">
+              <path fill-rule="evenodd" d="M4 2a1 1 0 011 1v2.101a7.002 7.002 0 0111.601 2.566 1 1 0 11-1.885.666A5.002 5.002 0 005.999 7H9a1 1 0 010 2H4a1 1 0 01-1-1V3a1 1 0 011-1zm.008 9.057a1 1 0 011.276.61A5.002 5.002 0 0014.001 13H11a1 1 0 110-2h5a1 1 0 011 1v5a1 1 0 11-2 0v-2.101a7.002 7.002 0 01-11.601-2.566 1 1 0 01.61-1.276z" clip-rule="evenodd" />
+            </svg>
+            <span>그래프 비우기</span>
+          </button>
+        </div>
+
+        <!-- 신호 감도 조절 및 시뮬레이션 바 -->
+        <div class="mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div class="flex items-center gap-2 flex-1 min-w-[200px]">
+            <span class="font-bold text-slate-600 shrink-0">인식 감도:</span>
+            <input id="thresholdSlider" type="range" min="-85" max="-20" value="-58" class="w-full accent-indigo-600 cursor-pointer" />
+            <span id="thresholdValue" class="font-mono font-bold text-slate-700 w-14 text-right">-58 dB</span>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <div class="flex items-center gap-1.5">
+              <span class="text-slate-500 font-semibold">음량:</span>
+              <div class="w-20 h-2.5 bg-slate-200 rounded-full overflow-hidden">
+                <div id="signalMeterBar" class="h-full bg-emerald-500 transition-all duration-75" style="width: 0%"></div>
+              </div>
+            </div>
+
+            <button id="btnSimulate" type="button" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 font-semibold border border-slate-300 transition active:scale-95" title="버저 없이 그래프와 피크 탐색 기능을 미리 시험합니다">
+              예시 파형 테스트
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 우측 영역 (5컬럼): 활동지 [기록하기] 도우미 패널 -->
+    <section class="lg:col-span-5 flex flex-col gap-3">
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex-1 flex flex-col justify-between">
+        <div>
+          <!-- 패널 헤더 -->
+          <div class="flex items-center justify-between pb-2.5 border-b border-slate-200">
+            <div>
+              <h2 class="text-base font-extrabold text-slate-900">수행평가 활동지 기록 도우미</h2>
+              <p class="text-xs text-slate-500">일시정지 후 추출된 피크값을 아래 표에 담아 활동지에 옮겨 적으세요.</p>
+            </div>
+            <button id="btnResetRecords" type="button" class="text-xs font-semibold text-rose-600 hover:text-rose-700 px-2 py-1 rounded-lg hover:bg-rose-50 transition">
+              기록 초기화
+            </button>
+          </div>
+
+          <!-- (1)~(2) 정지 상태 진동수 요약 -->
+          <div id="recordF0Box" class="mt-3 bg-slate-50 rounded-xl p-3 border border-slate-200 flex items-center justify-between cursor-pointer hover:border-emerald-300 transition">
+            <div>
+              <div class="text-xs font-bold text-slate-700">(2) 과정 3에서 측정한 진동수 (<span class="italic">f</span><sub>0</sub>)</div>
+              <div class="text-[11px] text-slate-500 mt-0.5">정지 상태에서 측정한 값을 상단 [정지 기준]에 입력</div>
+            </div>
+            <div class="text-right shrink-0 ml-2">
+              <span id="recordF0" class="text-sm sm:text-base font-extrabold text-amber-600 tabular-nums">미입력</span>
+            </div>
+          </div>
+
+          <!-- 현재 분석된 후보 피크 카드 -->
+          <div class="mt-3 rounded-xl border-2 border-dashed border-indigo-200 bg-indigo-50/50 p-3">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-extrabold text-indigo-900">현재 그래프 분석 피크 (대기 중)</span>
+              <span class="text-[11px] text-indigo-600 font-semibold">차잇값 = |측정값 - 정지값|</span>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2 mb-2.5">
+              <!-- 다가갈 때 후보 -->
+              <div class="bg-white rounded-lg p-2.5 border border-rose-200">
+                <div class="text-[11px] font-bold text-rose-600">다가갈 때 최고 (<span class="italic">f</span><sub>최고</sub>)</div>
+                <div id="candApproachFreq" class="text-base font-extrabold text-slate-900 tabular-nums mt-0.5">--.- Hz</div>
+                <div id="candApproachDiff" class="text-xs font-bold text-rose-600 tabular-nums">차이: --.- Hz</div>
+              </div>
+
+              <!-- 멀어질 때 후보 -->
+              <div class="bg-white rounded-lg p-2.5 border border-sky-200">
+                <div class="text-[11px] font-bold text-sky-600">멀어질 때 최저 (<span class="italic">f</span><sub>최저</sub>)</div>
+                <div id="candRecedeFreq" class="text-base font-extrabold text-slate-900 tabular-nums mt-0.5">--.- Hz</div>
+                <div id="candRecedeDiff" class="text-xs font-bold text-sky-600 tabular-nums">차이: --.- Hz</div>
+              </div>
+            </div>
+
+            <!-- 1회 / 2회 기록 저장 버튼 -->
+            <div class="grid grid-cols-2 gap-2">
+              <button id="btnSaveTrial1" type="button" class="py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow-sm transition active:scale-95">
+                ↓ 1회 기록표에 담기
+              </button>
+              <button id="btnSaveTrial2" type="button" class="py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-extrabold shadow-sm transition active:scale-95">
+                ↓ 2회 기록표에 담기
+              </button>
+            </div>
+          </div>
+
+          <!-- (3) 활동지 동일 양식 기록 테이블 (1회 / 2회) -->
+          <div class="mt-3">
+            <div class="text-xs font-extrabold text-slate-800 mb-1.5">(3) 음원(A)이 움직이는 경우 측정 결과 표</div>
+            <div class="overflow-hidden rounded-xl border border-slate-300">
+              <table class="w-full text-center border-collapse text-xs">
+                <thead>
+                  <tr class="bg-slate-100 text-slate-700 font-bold border-b border-slate-300">
+                    <th class="py-2 px-1.5 border-r border-slate-300 w-14">구분</th>
+                    <th class="py-2 px-1.5 border-r border-slate-300 w-16">항목</th>
+                    <th class="py-2 px-2 border-r border-slate-300 text-rose-700 bg-rose-50/70">다가갈 때 (Hz)</th>
+                    <th class="py-2 px-2 text-sky-700 bg-sky-50/70">멀어질 때 (Hz)</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-200 tabular-nums">
+                  <!-- 1회 측정값 -->
+                  <tr>
+                    <td rowspan="2" class="font-extrabold bg-slate-50 border-r border-slate-300 text-slate-800">1회</td>
+                    <td class="py-2 px-1 font-semibold text-slate-600 border-r border-slate-300">측정값</td>
+                    <td id="t1AppMeas" class="py-2 px-2 font-extrabold text-slate-900 border-r border-slate-300">-</td>
+                    <td id="t1RecMeas" class="py-2 px-2 font-extrabold text-slate-900">-</td>
+                  </tr>
+                  <!-- 1회 차잇값 -->
+                  <tr class="bg-slate-50/60">
+                    <td class="py-2 px-1 font-semibold text-slate-600 border-r border-slate-300">차잇값</td>
+                    <td id="t1AppDiff" class="py-2 px-2 font-bold text-rose-600 border-r border-slate-300">-</td>
+                    <td id="t1RecDiff" class="py-2 px-2 font-bold text-sky-600">-</td>
+                  </tr>
+                  <!-- 2회 측정값 -->
+                  <tr class="border-t-2 border-slate-300">
+                    <td rowspan="2" class="font-extrabold bg-slate-50 border-r border-slate-300 text-slate-800">2회</td>
+                    <td class="py-2 px-1 font-semibold text-slate-600 border-r border-slate-300">측정값</td>
+                    <td id="t2AppMeas" class="py-2 px-2 font-extrabold text-slate-900 border-r border-slate-300">-</td>
+                    <td id="t2RecMeas" class="py-2 px-2 font-extrabold text-slate-900">-</td>
+                  </tr>
+                  <!-- 2회 차잇값 -->
+                  <tr class="bg-slate-50/60">
+                    <td class="py-2 px-1 font-semibold text-slate-600 border-r border-slate-300">차잇값</td>
+                    <td id="t2AppDiff" class="py-2 px-2 font-bold text-rose-600 border-r border-slate-300">-</td>
+                    <td id="t2RecDiff" class="py-2 px-2 font-bold text-sky-600">-</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- 하단 활동지 (4) 문항 안내 팁 -->
+        <div class="mt-3 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 leading-relaxed">
+          <span class="font-extrabold">💡 활동지 (4) 음원의 속력 계산 안내:</span><br />
+          기록한 <strong>정지 진동수(<span class="italic">f</span><sub>0</sub>)</strong>와 <strong>측정 진동수(<span class="italic">f</span>)</strong>를 도플러 효과 관계식에 대입하여 음원의 속력을 직접 계산하세요. (소리의 속력 <span class="italic">v</span> = 340 m/s, 소수점 둘째 자리에서 반올림하여 첫째 자리까지 표기)
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 토스트 메시지 영역 (alert 대체) -->
+  <div id="toastContainer" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- 확인 대화상자 모달 (confirm 대체) -->
+  <div id="confirmModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-slate-200">
+      <h3 id="confirmTitle" class="text-base font-extrabold text-slate-900">기록 초기화</h3>
+      <p id="confirmMessage" class="mt-2 text-xs sm:text-sm text-slate-600">저장된 1회·2회 측정 기록을 모두 지우시겠습니까?</p>
+      <div class="mt-4 flex justify-end gap-2">
+        <button id="btnConfirmCancel" type="button" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">취소</button>
+        <button id="btnConfirmOk" type="button" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">초기화</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * 도플러 효과 진동수 측정 웹앱
+     * - 특정 대역 필터링으로 교실 소음 배제
+     * - 16384-point FFT + Parabolic(2차 곡선) 보간으로 0.1 Hz 정밀도 구현
+     * - 정지 상태 진동수(f0) 사용자 직접 입력 기반 그래프 및 피크 분석
+     */
+
+    // ==========================================
+    // 1. 전역 상태 및 설정 상수
+    // ==========================================
+    const BAND_MIN_HZ = 2320;
+    const BAND_MAX_HZ = 2580;
+    const HISTORY_SECONDS = 8.0; // 그래프에 표시할 최근 시간 창(초)
+    const STORAGE_KEY = 'doppler_2450_assessment_v2';
+
+    const state = {
+      isRunning: false,
+      isPaused: false,
+      isSimulating: false,
+      simStartTime: 0,
+
+      // Web Audio API 객체
+      audioCtx: null,
+      analyser: null,
+      mediaStream: null,
+      freqData: null,
+
+      // 주파수 측정 데이터 (f0는 학생이 과정 3 측정 후 직접 입력)
+      f0: null,                 // 정지 기준 진동수 (과정 3)
+      currentFreq: null,        // 현재 보간된 진동수
+      recentSamples: [],        // 3-포인트 미디언 필터용 버퍼
+      history: [],              // { t: number (sec), freq: number | null }
+      startTimePerf: 0,
+      pausedElapsed: 0,
+
+      // 피크 및 그래프 터치 선택 상태
+      peakApproach: null,       // { t, freq }
+      peakRecede: null,         // { t, freq }
+      selectedPoint: null,      // 터치로 선택한 { t, freq }
+
+      // 활동지 기록 데이터 (1회, 2회)
+      records: {
+        trial1: { appMeas: null, appDiff: null, recMeas: null, recDiff: null },
+        trial2: { appMeas: null, appDiff: null, recMeas: null, recDiff: null }
+      },
+
+      // 설정
+      thresholdDb: -58,
+      ySpanHz: 60,
+      wakeLock: null
+    };
+
+    // ==========================================
+    // 2. DOM 요소 참조
+    // ==========================================
+    const el = {
+      networkBadge: document.getElementById('networkBadge'),
+      networkDot: document.getElementById('networkDot'),
+      networkText: document.getElementById('networkText'),
+      btnFullscreen: document.getElementById('btnFullscreen'),
+
+      cardF0: document.getElementById('cardF0'),
+      inputF0: document.getElementById('inputF0'),
+      btnApplyF0: document.getElementById('btnApplyF0'),
+      f0StatusText: document.getElementById('f0StatusText'),
+      cardLiveFreq: document.getElementById('cardLiveFreq'),
+      signalBadge: document.getElementById('signalBadge'),
+      displayLiveFreq: document.getElementById('displayLiveFreq'),
+      motionStateText: document.getElementById('motionStateText'),
+      displayDeltaFreq: document.getElementById('displayDeltaFreq'),
+
+      graphModePill: document.getElementById('graphModePill'),
+      ySpanSelect: document.getElementById('ySpanSelect'),
+      canvasWrapper: document.getElementById('canvasWrapper'),
+      canvas: document.getElementById('freqCanvas'),
+      scrubToolbar: document.getElementById('scrubToolbar'),
+      scrubReadout: document.getElementById('scrubReadout'),
+      btnAssignApproach: document.getElementById('btnAssignApproach'),
+      btnAssignRecede: document.getElementById('btnAssignRecede'),
+
+      btnStart: document.getElementById('btnStart'),
+      btnPause: document.getElementById('btnPause'),
+      btnClear: document.getElementById('btnClear'),
+      thresholdSlider: document.getElementById('thresholdSlider'),
+      thresholdValue: document.getElementById('thresholdValue'),
+      signalMeterBar: document.getElementById('signalMeterBar'),
+      btnSimulate: document.getElementById('btnSimulate'),
+
+      recordF0Box: document.getElementById('recordF0Box'),
+      recordF0: document.getElementById('recordF0'),
+      candApproachFreq: document.getElementById('candApproachFreq'),
+      candApproachDiff: document.getElementById('candApproachDiff'),
+      candRecedeFreq: document.getElementById('candRecedeFreq'),
+      candRecedeDiff: document.getElementById('candRecedeDiff'),
+      btnSaveTrial1: document.getElementById('btnSaveTrial1'),
+      btnSaveTrial2: document.getElementById('btnSaveTrial2'),
+      btnResetRecords: document.getElementById('btnResetRecords'),
+
+      t1AppMeas: document.getElementById('t1AppMeas'),
+      t1AppDiff: document.getElementById('t1AppDiff'),
+      t1RecMeas: document.getElementById('t1RecMeas'),
+      t1RecDiff: document.getElementById('t1RecDiff'),
+      t2AppMeas: document.getElementById('t2AppMeas'),
+      t2AppDiff: document.getElementById('t2AppDiff'),
+      t2RecMeas: document.getElementById('t2RecMeas'),
+      t2RecDiff: document.getElementById('t2RecDiff'),
+
+      toastContainer: document.getElementById('toastContainer'),
+      confirmModal: document.getElementById('confirmModal'),
+      btnConfirmCancel: document.getElementById('btnConfirmCancel'),
+      btnConfirmOk: document.getElementById('btnConfirmOk')
+    };
+
+    const ctx = el.canvas.getContext('2d');
+
+    // ==========================================
+    // 3. 유틸리티 (토스트 알림, 로컬 저장, 네트워크 감지)
+    // ==========================================
+    function showToast(message, type = 'info') {
+      const toast = document.createElement('div');
+      const colors = {
+        info: 'bg-slate-900 text-white border-slate-700',
+        success: 'bg-emerald-700 text-white border-emerald-500',
+        warn: 'bg-amber-600 text-white border-amber-400',
+        error: 'bg-rose-700 text-white border-rose-500'
+      };
+      toast.className = `px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-bold shadow-lg transition-all duration-300 transform translate-y-2 opacity-0 ${colors[type] || colors.info}`;
+      toast.textContent = message;
+      el.toastContainer.appendChild(toast);
+
+      requestAnimationFrame(() => {
+        toast.classList.remove('translate-y-2', 'opacity-0');
+      });
+
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => toast.remove(), 300);
+      }, 2800);
+    }
+
+    // 온라인/오프라인 상태 업데이트 (방법 1 핵심 표시기)
+    function updateNetworkStatus() {
+      const isOnline = navigator.onLine;
+      if (!isOnline) {
+        el.networkBadge.className = 'flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-extrabold border bg-emerald-50 text-emerald-800 border-emerald-300';
+        el.networkDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse';
+        el.networkText.textContent = '오프라인 보안 모드 (Wi-Fi 꺼짐)';
+      } else {
+        el.networkBadge.className = 'flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border bg-amber-50 text-amber-800 border-amber-300';
+        el.networkDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-500';
+        el.networkText.textContent = '온라인 상태 (평가 전 Wi-Fi 끄기 권장)';
+      }
+    }
+
+    function saveToStorage() {
+      try {
+        const payload = {
+          f0: state.f0,
+          records: state.records,
+          thresholdDb: state.thresholdDb,
+          ySpanHz: state.ySpanHz
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      } catch (e) {
+        // 스토리지 제한 시 무시
+      }
+    }
+
+    function loadFromStorage() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const data = JSON.parse(raw);
+        if (typeof data.f0 === 'number' && !isNaN(data.f0)) state.f0 = data.f0;
+        if (data.records) state.records = data.records;
+        if (typeof data.thresholdDb === 'number') {
+          state.thresholdDb = data.thresholdDb;
+          el.thresholdSlider.value = data.thresholdDb;
+          el.thresholdValue.textContent = `${data.thresholdDb} dB`;
+        }
+        if (typeof data.ySpanHz === 'number') {
+          state.ySpanHz = data.ySpanHz;
+          el.ySpanSelect.value = String(data.ySpanHz);
+        }
+      } catch (e) {
+        // 파싱 오류 시 기본값 유지
+      }
+    }
+
+    // 화면 꺼짐 방지 (Wake Lock API)
+    async function requestScreenWakeLock() {
+      try {
+        if ('wakeLock' in navigator && !state.wakeLock) {
+          state.wakeLock = await navigator.wakeLock.request('screen');
+          state.wakeLock.addEventListener('release', () => {
+            state.wakeLock = null;
+          });
+        }
+      } catch (e) {
+        // 지원하지 않거나 거부된 경우 무시
+      }
+    }
+
+    // ==========================================
+    // 4. 오디오 입력 및 2450 Hz 정밀 주파수 검출 (DSP)
+    // ==========================================
+    async function startMicrophone() {
+      try {
+        // 시뮬레이션 모드 중이었다면 종료
+        state.isSimulating = false;
+
+        if (!state.audioCtx) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          state.audioCtx = new AudioContextClass();
+        }
+        if (state.audioCtx.state === 'suspended') {
+          await state.audioCtx.resume();
+        }
+
+        if (!state.mediaStream) {
+          // 갤럭시 탭에서 연속 버저음이 잡음 제거 알고리즘에 의해 눌리지 않도록 전처리 비활성화
+          state.mediaStream = await navigator.mediaDevices.getUserMedia({
+            audio: {
+              echoCancellation: false,
+              noiseSuppression: false,
+              autoGainControl: false,
+              channelCount: 1
+            }
+          });
+
+          const source = state.audioCtx.createMediaStreamSource(state.mediaStream);
+          state.analyser = state.audioCtx.createAnalyser();
+          state.analyser.fftSize = 16384; // 48kHz 기준 약 2.93Hz 간격 (보간 후 0.1Hz 이하 정밀도)
+          state.analyser.smoothingTimeConstant = 0.15;
+          source.connect(state.analyser);
+          state.freqData = new Float32Array(state.analyser.frequencyBinCount);
+        }
+
+        state.isRunning = true;
+        state.isPaused = false;
+        state.selectedPoint = null;
+        el.scrubToolbar.classList.add('hidden');
+
+        if (state.history.length === 0) {
+          state.startTimePerf = performance.now();
+        } else {
+          // 일시정지 후 재개 시 시간 연속성 유지
+          const lastT = state.history[state.history.length - 1].t;
+          state.startTimePerf = performance.now() - lastT * 1000;
+        }
+
+        updateControlButtons();
+        requestScreenWakeLock();
+        showToast('마이크 측정이 시작되었습니다. 버저 소리를 감지합니다.', 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('마이크 권한이 필요합니다. 브라우저 주소창 자물쇠에서 마이크를 허용해 주세요.', 'error');
+      }
+    }
+
+    function pauseMeasurement() {
+      if (!state.isRunning || state.isPaused) return;
+      state.isPaused = true;
+      updateControlButtons();
+      detectPeaksInHistory();
+      showToast('측정이 일시정지되었습니다. 최고·최저 피크를 확인하세요.', 'info');
+    }
+
+    function clearGraphData() {
+      state.history = [];
+      state.recentSamples = [];
+      state.peakApproach = null;
+      state.peakRecede = null;
+      state.selectedPoint = null;
+      el.scrubToolbar.classList.add('hidden');
+      state.startTimePerf = performance.now();
+      updateCandidateDisplay();
+      drawGraph();
+      showToast('그래프가 초기화되었습니다.', 'info');
+    }
+
+    function updateControlButtons() {
+      if (state.isRunning && !state.isPaused) {
+        el.btnStart.disabled = true;
+        el.btnStart.classList.add('opacity-50', 'cursor-not-allowed');
+        el.btnPause.disabled = false;
+        el.graphModePill.textContent = state.isSimulating ? '시뮬레이션 측정 중' : '실시간 측정 중';
+        el.graphModePill.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+      } else {
+        el.btnStart.disabled = false;
+        el.btnStart.classList.remove('opacity-50', 'cursor-not-allowed');
+        el.btnStart.querySelector('span').textContent = state.isPaused ? '측정 이어하기' : '측정 시작';
+        el.btnPause.disabled = true;
+        el.graphModePill.textContent = state.isPaused ? '일시정지 (피크 분석 중)' : '대기 중';
+        el.graphModePill.className = state.isPaused
+          ? 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800'
+          : 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600';
+      }
+    }
+
+    /**
+     * 2320~2580 Hz 구간에서 최대 피크 bin을 찾고
+     * 2차 곡선(Parabolic) 보간법으로 0.1 Hz 단위 주파수 추출
+     */
+    function analyzeAudioFrame() {
+      if (!state.analyser || !state.freqData) return { freq: null, peakDb: -100 };
+
+      state.analyser.getFloatFrequencyData(state.freqData);
+      const sampleRate = state.audioCtx.sampleRate;
+      const binWidth = sampleRate / state.analyser.fftSize;
+
+      const minBin = Math.max(1, Math.floor(BAND_MIN_HZ / binWidth));
+      const maxBin = Math.min(state.freqData.length - 2, Math.ceil(BAND_MAX_HZ / binWidth));
+
+      let maxDb = -Infinity;
+      let peakBin = -1;
+
+      for (let i = minBin; i <= maxBin; i++) {
+        if (state.freqData[i] > maxDb) {
+          maxDb = state.freqData[i];
+          peakBin = i;
+        }
+      }
+
+      // 음량 미터 업데이트 (-90dB ~ -15dB -> 0% ~ 100%)
+      const meterPct = Math.max(0, Math.min(100, ((maxDb + 90) / 75) * 100));
+      el.signalMeterBar.style.width = `${meterPct}%`;
+
+      if (peakBin <= 0 || maxDb < state.thresholdDb) {
+        return { freq: null, peakDb: maxDb };
+      }
+
+      // Parabolic Interpolation (로그 스펙트럼 3점 보간)
+      const alpha = state.freqData[peakBin - 1];
+      const beta = state.freqData[peakBin];
+      const gamma = state.freqData[peakBin + 1];
+      const denom = alpha - 2 * beta + gamma;
+
+      let delta = 0;
+      if (Math.abs(denom) > 1e-6) {
+        delta = 0.5 * (alpha - gamma) / denom;
+        delta = Math.max(-0.5, Math.min(0.5, delta));
+      }
+
+      const rawFreq = (peakBin + delta) * binWidth;
+
+      // 3-샘플 미디언 필터 (단일 프레임 노이즈 튐 제거, 지연 < 16ms)
+      state.recentSamples.push(rawFreq);
+      if (state.recentSamples.length > 3) state.recentSamples.shift();
+      const sorted = [...state.recentSamples].sort((a, b) => a - b);
+      const filteredFreq = sorted[Math.floor(sorted.length / 2)];
+
+      return { freq: filteredFreq, peakDb: maxDb };
+    }
+
+    /**
+     * 교사용/학생용 예시 파형 시뮬레이터 (버저 없이 동작 확인용)
+     */
+    function generateSimulatedFreq(elapsedSec) {
+      // 7초 주기로 정지 -> 다가감 -> 지나침 -> 멀어짐 -> 정지 모사
+      const cycle = elapsedSec % 7.0;
+      const base = state.f0 !== null ? state.f0 : 2448.0;
+      const noise = (Math.random() - 0.5) * 0.25;
+      el.signalMeterBar.style.width = '78%';
+
+      if (cycle < 1.2) {
+        return base + noise;
+      } else if (cycle < 3.0) {
+        // 부드러운 사다리꼴 접근 구간 (일정한 속력 모사)
+        const u = (cycle - 1.2) / 1.8;
+        const env = Math.sin(Math.PI * Math.min(1, u * 1.15));
+        return base + 18.4 * Math.pow(Math.max(0, env), 0.45) + noise;
+      } else if (cycle < 3.6) {
+        // 관찰자 통과 순간 급격한 전환
+        const u = (cycle - 3.0) / 0.6;
+        return base + 15.0 * (1 - 2 * u) + noise;
+      } else if (cycle < 5.5) {
+        // 멀어지는 구간
+        const u = (cycle - 3.6) / 1.9;
+        const env = Math.sin(Math.PI * Math.min(1, u * 1.1));
+        return base - 17.8 * Math.pow(Math.max(0, env), 0.45) + noise;
+      } else {
+        return base + noise;
+      }
+    }
+
+    // ==========================================
+    // 5. 정지 기준 진동수(f0) 사용자 입력 및 그래프 적용 (과정 3)
+    // ==========================================
+    function applyF0Input() {
+      const rawVal = parseFloat(el.inputF0.value);
+      if (isNaN(rawVal)) {
+        showToast('정지 상태에서 측정한 진동수 숫자를 입력해 주세요.', 'warn');
+        el.inputF0.focus();
+        return;
+      }
+      if (rawVal < BAND_MIN_HZ || rawVal > BAND_MAX_HZ) {
+        showToast(`측정 가능한 범위(${BAND_MIN_HZ}~${BAND_MAX_HZ} Hz) 내의 값을 입력해 주세요.`, 'warn');
+        el.inputF0.focus();
+        return;
+      }
+
+      state.f0 = Number(rawVal.toFixed(1));
+      updateF0Display();
+      detectPeaksInHistory();
+      saveToStorage();
+      showToast(`정지 기준 진동수(${state.f0.toFixed(1)} Hz)를 기준으로 그래프가 설정되었습니다.`, 'success');
+    }
+
+    function updateF0Display() {
+      if (state.f0 === null) {
+        el.inputF0.value = '';
+        el.f0StatusText.textContent = '정지 상태 측정 후 값을 입력하세요';
+        el.f0StatusText.className = 'text-[11px] font-semibold text-amber-700 truncate';
+        el.recordF0.textContent = '미입력';
+        el.recordF0.className = 'text-sm sm:text-base font-extrabold text-amber-600 tabular-nums';
+        el.displayDeltaFreq.textContent = '--.-';
+        el.displayDeltaFreq.className = 'text-xl sm:text-2xl font-extrabold text-slate-400 tabular-nums';
+      } else {
+        el.inputF0.value = state.f0.toFixed(1);
+        el.f0StatusText.textContent = '그래프 기준선 적용 완료';
+        el.f0StatusText.className = 'text-[11px] font-bold text-emerald-700 truncate';
+        el.recordF0.textContent = `${state.f0.toFixed(1)} Hz`;
+        el.recordF0.className = 'text-base sm:text-lg font-extrabold text-emerald-700 tabular-nums';
+      }
+      // 기존 기록이 있다면 차잇값도 새 f0 기준으로 재계산
+      recalculateRecordDiffs();
+      renderRecordsTable();
+      drawGraph();
+    }
+
+    // ==========================================
+    // 6. 실시간 측정 UI 및 피크 탐색 업데이트
+    // ==========================================
+    function updateLiveReadout(freq) {
+      state.currentFreq = freq;
+
+      if (freq === null) {
+        el.displayLiveFreq.textContent = '----.-';
+        el.displayLiveFreq.className = 'text-2xl sm:text-3xl font-extrabold text-slate-400 tabular-nums';
+        el.displayDeltaFreq.textContent = state.f0 === null ? '--.-' : '0.0';
+        el.displayDeltaFreq.className = 'text-xl sm:text-2xl font-extrabold text-slate-400 tabular-nums';
+        el.signalBadge.textContent = '신호 대기';
+        el.signalBadge.className = 'text-[11px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-500';
+        el.motionStateText.textContent = '소리 신호를 기다리는 중...';
+        el.motionStateText.className = 'text-xs font-bold text-slate-500 truncate';
+        el.cardLiveFreq.className = 'bg-white rounded-2xl p-3 sm:p-3.5 border-2 border-slate-200 shadow-sm flex flex-col justify-between transition-colors';
+        return;
+      }
+
+      el.displayLiveFreq.textContent = freq.toFixed(1);
+      el.signalBadge.textContent = '수신 양호';
+      el.signalBadge.className = 'text-[11px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700';
+
+      // 아직 과정 3 정지 진동수(f0)를 입력하지 않은 경우: 현재 진동수를 선명하게 표시하여 읽을 수 있도록 안내
+      if (state.f0 === null) {
+        el.displayLiveFreq.className = 'text-2xl sm:text-3xl font-extrabold text-indigo-700 tabular-nums';
+        el.displayDeltaFreq.textContent = '--.-';
+        el.displayDeltaFreq.className = 'text-xl sm:text-2xl font-extrabold text-slate-400 tabular-nums';
+        el.motionStateText.textContent = '정지 진동수를 읽은 뒤 왼쪽에 입력하세요';
+        el.motionStateText.className = 'text-xs font-bold text-indigo-600 truncate';
+        el.cardLiveFreq.className = 'bg-indigo-50/40 rounded-2xl p-3 sm:p-3.5 border-2 border-indigo-400 shadow-sm flex flex-col justify-between transition-colors';
+        return;
+      }
+
+      const delta = freq - state.f0;
+      const sign = delta > 0.05 ? '+' : '';
+      el.displayDeltaFreq.textContent = `${sign}${delta.toFixed(1)}`;
+
+      if (delta > 1.5) {
+        // 다가갈 때 (진동수 증가)
+        el.displayLiveFreq.className = 'text-2xl sm:text-3xl font-extrabold text-rose-600 tabular-nums';
+        el.displayDeltaFreq.className = 'text-xl sm:text-2xl font-extrabold text-rose-600 tabular-nums';
+        el.motionStateText.textContent = '▲ 다가갈 때 (진동수 증가)';
+        el.motionStateText.className = 'text-xs font-extrabold text-rose-600 truncate';
+        el.cardLiveFreq.className = 'bg-rose-50/40 rounded-2xl p-3 sm:p-3.5 border-2 border-rose-400 shadow-sm flex flex-col justify-between transition-colors';
+      } else if (delta < -1.5) {
+        // 멀어질 때 (진동수 감소)
+        el.displayLiveFreq.className = 'text-2xl sm:text-3xl font-extrabold text-sky-600 tabular-nums';
+        el.displayDeltaFreq.className = 'text-xl sm:text-2xl font-extrabold text-sky-600 tabular-nums';
+        el.motionStateText.textContent = '▼ 멀어질 때 (진동수 감소)';
+        el.motionStateText.className = 'text-xs font-extrabold text-sky-600 truncate';
+        el.cardLiveFreq.className = 'bg-sky-50/40 rounded-2xl p-3 sm:p-3.5 border-2 border-sky-400 shadow-sm flex flex-col justify-between transition-colors';
+      } else {
+        // 정지 상태 부근
+        el.displayLiveFreq.className = 'text-2xl sm:text-3xl font-extrabold text-slate-900 tabular-nums';
+        el.displayDeltaFreq.className = 'text-xl sm:text-2xl font-extrabold text-emerald-700 tabular-nums';
+        el.motionStateText.textContent = '● 정지 기준 진동수와 일치';
+        el.motionStateText.className = 'text-xs font-bold text-emerald-700 truncate';
+        el.cardLiveFreq.className = 'bg-white rounded-2xl p-3 sm:p-3.5 border-2 border-emerald-300 shadow-sm flex flex-col justify-between transition-colors';
+      }
+    }
+
+    /**
+     * 현재 그래프 내 유효 데이터에서 최고(다가갈 때) / 최저(멀어질 때) 피크 탐색
+     */
+    function detectPeaksInHistory() {
+      if (state.f0 === null) {
+        state.peakApproach = null;
+        state.peakRecede = null;
+        updateCandidateDisplay();
+        return;
+      }
+
+      const validPoints = state.history.filter(p => p.freq !== null);
+      if (validPoints.length === 0) {
+        state.peakApproach = null;
+        state.peakRecede = null;
+        updateCandidateDisplay();
+        return;
+      }
+
+      let maxPt = validPoints[0];
+      let minPt = validPoints[0];
+
+      for (const pt of validPoints) {
+        if (pt.freq > maxPt.freq) maxPt = pt;
+        if (pt.freq < minPt.freq) minPt = pt;
+      }
+
+      state.peakApproach = maxPt.freq > state.f0 + 0.5 ? { ...maxPt } : null;
+      state.peakRecede = minPt.freq < state.f0 - 0.5 ? { ...minPt } : null;
+      updateCandidateDisplay();
+      drawGraph();
+    }
+
+    function updateCandidateDisplay() {
+      if (state.peakApproach) {
+        const diff = Math.abs(state.peakApproach.freq - state.f0);
+        el.candApproachFreq.textContent = `${state.peakApproach.freq.toFixed(1)} Hz`;
+        el.candApproachDiff.textContent = `차잇값: +${diff.toFixed(1)} Hz`;
+      } else {
+        el.candApproachFreq.textContent = '--.- Hz';
+        el.candApproachDiff.textContent = '차잇값: --.- Hz';
+      }
+
+      if (state.peakRecede) {
+        const diff = Math.abs(state.peakRecede.freq - state.f0);
+        el.candRecedeFreq.textContent = `${state.peakRecede.freq.toFixed(1)} Hz`;
+        el.candRecedeDiff.textContent = `차잇값: ${diff.toFixed(1)} Hz (-${diff.toFixed(1)})`;
+      } else {
+        el.candRecedeFreq.textContent = '--.- Hz';
+        el.candRecedeDiff.textContent = '차잇값: --.- Hz';
+      }
+    }
+
+    // ==========================================
+    // 7. 활동지 기록 테이블 관리 (1회 / 2회)
+    // ==========================================
+    function saveCandidateToTrial(trialKey) {
+      if (state.f0 === null) {
+        showToast('먼저 과정 3에서 측정한 정지 진동수(f₀)를 입력해 주세요.', 'warn');
+        el.inputF0.focus();
+        return;
+      }
+
+      if (!state.peakApproach && !state.peakRecede) {
+        showToast('먼저 측정을 진행한 뒤 [일시정지·피크확인]을 눌러주세요.', 'warn');
+        return;
+      }
+
+      const target = state.records[trialKey];
+      if (state.peakApproach) {
+        target.appMeas = Number(state.peakApproach.freq.toFixed(1));
+        target.appDiff = Number(Math.abs(target.appMeas - state.f0).toFixed(1));
+      }
+      if (state.peakRecede) {
+        target.recMeas = Number(state.peakRecede.freq.toFixed(1));
+        target.recDiff = Number(Math.abs(target.recMeas - state.f0).toFixed(1));
+      }
+
+      saveToStorage();
+      renderRecordsTable();
+      const label = trialKey === 'trial1' ? '1회' : '2회';
+      showToast(`${label} 측정값이 활동지 기록표에 저장되었습니다.`, 'success');
+    }
+
+    function recalculateRecordDiffs() {
+      if (state.f0 === null) return;
+      for (const key of ['trial1', 'trial2']) {
+        const r = state.records[key];
+        if (r.appMeas !== null) r.appDiff = Number(Math.abs(r.appMeas - state.f0).toFixed(1));
+        if (r.recMeas !== null) r.recDiff = Number(Math.abs(r.recMeas - state.f0).toFixed(1));
+      }
+    }
+
+    function renderRecordsTable() {
+      const { trial1, trial2 } = state.records;
+
+      el.t1AppMeas.textContent = trial1.appMeas !== null ? `${trial1.appMeas.toFixed(1)}` : '-';
+      el.t1AppDiff.textContent = trial1.appDiff !== null ? `+${trial1.appDiff.toFixed(1)}` : '-';
+      el.t1RecMeas.textContent = trial1.recMeas !== null ? `${trial1.recMeas.toFixed(1)}` : '-';
+      el.t1RecDiff.textContent = trial1.recDiff !== null ? `${trial1.recDiff.toFixed(1)}` : '-';
+
+      el.t2AppMeas.textContent = trial2.appMeas !== null ? `${trial2.appMeas.toFixed(1)}` : '-';
+      el.t2AppDiff.textContent = trial2.appDiff !== null ? `+${trial2.appDiff.toFixed(1)}` : '-';
+      el.t2RecMeas.textContent = trial2.recMeas !== null ? `${trial2.recMeas.toFixed(1)}` : '-';
+      el.t2RecDiff.textContent = trial2.recDiff !== null ? `${trial2.recDiff.toFixed(1)}` : '-';
+    }
+
+    // ==========================================
+    // 8. 고해상도 캔버스 f-t 그래프 렌더링 및 터치 선택
+    // ==========================================
+    function resizeCanvas() {
+      const rect = el.canvasWrapper.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      el.canvas.width = Math.floor(rect.width * dpr);
+      el.canvas.height = Math.floor(rect.height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      drawGraph();
+    }
+
+    function getGraphGeometry() {
+      const rect = el.canvasWrapper.getBoundingClientRect();
+      const width = rect.width;
+      const height = rect.height;
+      const padLeft = 56;
+      const padRight = 18;
+      const padTop = 18;
+      const padBottom = 26;
+      const plotW = Math.max(10, width - padLeft - padRight);
+      const plotH = Math.max(10, height - padTop - padBottom);
+
+      const centerFreq = state.f0 !== null ? state.f0 : 2450;
+      const minFreq = centerFreq - state.ySpanHz;
+      const maxFreq = centerFreq + state.ySpanHz;
+
+      const latestT = state.history.length > 0 ? state.history[state.history.length - 1].t : 0;
+      const endT = Math.max(HISTORY_SECONDS, latestT);
+      const startT = endT - HISTORY_SECONDS;
+
+      return { width, height, padLeft, padRight, padTop, padBottom, plotW, plotH, centerFreq, minFreq, maxFreq, startT, endT };
+    }
+
+    function drawGraph() {
+      const g = getGraphGeometry();
+      const hasF0 = state.f0 !== null;
+      ctx.clearRect(0, 0, g.width, g.height);
+
+      // 1. 배경색 및 위/아래 영역 틴트 (정지 기준 f0가 설정된 경우에만 다가감/멀어짐 영역 구분 표시)
+      ctx.fillStyle = '#090d16';
+      ctx.fillRect(0, 0, g.width, g.height);
+
+      const yF0 = g.padTop + g.plotH * 0.5;
+      if (hasF0) {
+        // 상단 영역 (다가갈 때: f > f0)
+        ctx.fillStyle = 'rgba(244, 63, 94, 0.06)';
+        ctx.fillRect(g.padLeft, g.padTop, g.plotW, yF0 - g.padTop);
+        // 하단 영역 (멀어질 때: f < f0)
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.06)';
+        ctx.fillRect(g.padLeft, yF0, g.plotW, g.padTop + g.plotH - yF0);
+      }
+
+      // 2. 수평 눈금선
+      const stepHz = state.ySpanHz <= 40 ? 10 : (state.ySpanHz <= 60 ? 15 : 25);
+      ctx.font = '600 11px Inter, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+
+      for (let offset = -state.ySpanHz; offset <= state.ySpanHz; offset += stepHz) {
+        const freqVal = g.centerFreq + offset;
+        const y = g.padTop + ((g.maxFreq - freqVal) / (g.maxFreq - g.minFreq)) * g.plotH;
+
+        ctx.beginPath();
+        ctx.moveTo(g.padLeft, y);
+        ctx.lineTo(g.padLeft + g.plotW, y);
+
+        if (hasF0 && offset === 0) {
+          // 정지 기준선 f0
+          ctx.strokeStyle = '#10b981';
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([6, 4]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = '#34d399';
+          ctx.fillText(`${freqVal.toFixed(0)}`, g.padLeft - 7, y);
+        } else {
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+          ctx.fillStyle = '#94a3b8';
+          ctx.fillText(`${freqVal.toFixed(0)}`, g.padLeft - 7, y);
+        }
+      }
+
+      // 3. 수직 시간 눈금선 (1초 간격)
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      const firstSec = Math.ceil(g.startT);
+      for (let sec = firstSec; sec <= Math.floor(g.endT); sec += 1) {
+        const x = g.padLeft + ((sec - g.startT) / HISTORY_SECONDS) * g.plotW;
+        ctx.beginPath();
+        ctx.moveTo(x, g.padTop);
+        ctx.lineTo(x, g.padTop + g.plotH);
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        ctx.fillStyle = '#64748b';
+        ctx.fillText(`${sec}s`, x, g.padTop + g.plotH + 6);
+      }
+
+      // 기준선 라벨 또는 과정 3 입력 안내
+      if (hasF0) {
+        ctx.fillStyle = '#34d399';
+        ctx.font = '700 10px "Noto Sans KR", sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'bottom';
+        ctx.fillText(`정지 기준 f₀ (${state.f0.toFixed(1)}Hz)`, g.padLeft + 6, yF0 - 3);
+      } else {
+        ctx.fillStyle = '#fbbf24';
+        ctx.font = '700 11px "Noto Sans KR", sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillText('① 정지 상태에서 측정한 진동수를 상단 [정지 기준(f₀)] 칸에 먼저 입력하세요', g.padLeft + 8, g.padTop + 6);
+      }
+
+      // 4. 데이터 곡선 그리기
+      if (state.history.length > 0) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(g.padLeft, g.padTop, g.plotW, g.plotH);
+        ctx.clip();
+
+        ctx.lineWidth = 2.6;
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+
+        for (let i = 1; i < state.history.length; i++) {
+          const prev = state.history[i - 1];
+          const curr = state.history[i];
+          if (prev.freq === null || curr.freq === null) continue;
+          if (curr.t - prev.t > 0.25) continue; // 신호 끊김 구간은 선을 잇지 않음
+
+          const x1 = g.padLeft + ((prev.t - g.startT) / HISTORY_SECONDS) * g.plotW;
+          const y1 = g.padTop + ((g.maxFreq - prev.freq) / (g.maxFreq - g.minFreq)) * g.plotH;
+          const x2 = g.padLeft + ((curr.t - g.startT) / HISTORY_SECONDS) * g.plotW;
+          const y2 = g.padTop + ((g.maxFreq - curr.freq) / (g.maxFreq - g.minFreq)) * g.plotH;
+
+          if (!hasF0) {
+            ctx.strokeStyle = '#818cf8'; // 정지 진동수 입력 전에는 중립 인디고 색상 표시
+          } else {
+            const midFreq = (prev.freq + curr.freq) * 0.5;
+            if (midFreq > state.f0 + 1.2) {
+              ctx.strokeStyle = '#fb7185'; // 다가갈 때 (코랄 레드)
+            } else if (midFreq < state.f0 - 1.2) {
+              ctx.strokeStyle = '#38bdf8'; // 멀어질 때 (스카이 블루)
+            } else {
+              ctx.strokeStyle = '#34d399'; // 정지 부근 (에메랄드)
+            }
+          }
+
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      } else {
+        // 안내 문구
+        ctx.fillStyle = '#64748b';
+        ctx.font = '600 13px "Noto Sans KR", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('하단 [측정 시작] 버튼을 누르면 실시간 진동수 그래프가 그려집니다', g.padLeft + g.plotW * 0.5, g.padTop + g.plotH * 0.5);
+      }
+
+      // 5. 최고 / 최저 피크 마커 표시
+      drawPeakPin(g, state.peakApproach, '#f43f5e', '다가감 최고');
+      drawPeakPin(g, state.peakRecede, '#0ea5e9', '멀어짐 최저');
+
+      // 6. 터치 선택 커서 표시
+      if (state.selectedPoint) {
+        const sx = g.padLeft + ((state.selectedPoint.t - g.startT) / HISTORY_SECONDS) * g.plotW;
+        const sy = g.padTop + ((g.maxFreq - state.selectedPoint.freq) / (g.maxFreq - g.minFreq)) * g.plotH;
+
+        if (sx >= g.padLeft && sx <= g.padLeft + g.plotW) {
+          ctx.beginPath();
+          ctx.moveTo(sx, g.padTop);
+          ctx.lineTo(sx, g.padTop + g.plotH);
+          ctx.strokeStyle = '#fbbf24';
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([4, 3]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          ctx.beginPath();
+          ctx.arc(sx, sy, 6, 0, Math.PI * 2);
+          ctx.fillStyle = '#fbbf24';
+          ctx.fill();
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+      }
+    }
+
+    function drawPeakPin(g, pt, color, label) {
+      if (!pt) return;
+      const x = g.padLeft + ((pt.t - g.startT) / HISTORY_SECONDS) * g.plotW;
+      const y = g.padTop + ((g.maxFreq - pt.freq) / (g.maxFreq - g.minFreq)) * g.plotH;
+      if (x < g.padLeft || x > g.padLeft + g.plotW) return;
+
+      // 원형 포인트
+      ctx.beginPath();
+      ctx.arc(x, y, 5.5, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // 라벨 배지
+      const text = `${label}: ${pt.freq.toFixed(1)}Hz`;
+      ctx.font = '700 11px "Noto Sans KR", sans-serif';
+      const textW = ctx.measureText(text).width + 12;
+      const boxH = 20;
+      let boxX = x - textW / 2;
+      boxX = Math.max(g.padLeft + 4, Math.min(g.padLeft + g.plotW - textW - 4, boxX));
+      const isTopHalf = pt.freq >= (state.f0 !== null ? state.f0 : 2450);
+      const boxY = isTopHalf ? Math.max(g.padTop + 4, y - 28) : Math.min(g.padTop + g.plotH - boxH - 4, y + 10);
+
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.roundRect(boxX, boxY, textW, boxH, 6);
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, boxX + textW / 2, boxY + boxH / 2);
+    }
+
+    // 그래프 터치/클릭으로 특정 지점 선택 (일시정지 상태에서 플랫폼 구간 수동 선택 용이)
+    function handleCanvasPointer(clientX) {
+      if (state.history.length === 0) return;
+      const rect = el.canvasWrapper.getBoundingClientRect();
+      const g = getGraphGeometry();
+      const relX = clientX - rect.left;
+      const ratio = Math.max(0, Math.min(1, (relX - g.padLeft) / g.plotW));
+      const targetT = g.startT + ratio * HISTORY_SECONDS;
+
+      // targetT에 가장 가까운 유효 샘플 찾기
+      let nearest = null;
+      let minDist = Infinity;
+      for (const pt of state.history) {
+        if (pt.freq === null) continue;
+        const d = Math.abs(pt.t - targetT);
+        if (d < minDist) {
+          minDist = d;
+          nearest = pt;
+        }
+      }
+
+      if (nearest && minDist < 0.5) {
+        // 터치 시 자동으로 일시정지 전환
+        if (state.isRunning && !state.isPaused) {
+          pauseMeasurement();
+        }
+        state.selectedPoint = { ...nearest };
+        const diffText = state.f0 !== null
+          ? (() => {
+              const diff = nearest.freq - state.f0;
+              const sign = diff >= 0 ? '+' : '';
+              return ` (${sign}${diff.toFixed(1)} Hz)`;
+            })()
+          : '';
+        el.scrubReadout.textContent = `${nearest.freq.toFixed(1)} Hz${diffText}`;
+        el.scrubToolbar.classList.remove('hidden');
+        drawGraph();
+      }
+    }
+
+    // ==========================================
+    // 9. 메인 애니메이션 루프
+    // ==========================================
+    function mainLoop() {
+      if (state.isRunning && !state.isPaused) {
+        const now = performance.now();
+        const elapsedSec = (now - state.startTimePerf) / 1000;
+
+        let detectedFreq = null;
+        if (state.isSimulating) {
+          detectedFreq = generateSimulatedFreq(elapsedSec);
+        } else {
+          const res = analyzeAudioFrame();
+          detectedFreq = res.freq;
+        }
+
+        updateLiveReadout(detectedFreq);
+
+        // 히스토리 버퍼에 추가 및 오래된 데이터 정리 (최근 12초 보존)
+        state.history.push({ t: elapsedSec, freq: detectedFreq });
+        const cutoff = elapsedSec - (HISTORY_SECONDS + 4);
+        while (state.history.length > 0 && state.history[0].t < cutoff) {
+          state.history.shift();
+        }
+
+        // 실시간 피크도 백그라운드로 추적
+        detectPeaksInHistory();
+        drawGraph();
+      }
+
+      requestAnimationFrame(mainLoop);
+    }
+
+    // ==========================================
+    // 10. 이벤트 리스너 바인딩
+    // ==========================================
+    window.addEventListener('online', updateNetworkStatus);
+    window.addEventListener('offline', updateNetworkStatus);
+    window.addEventListener('resize', resizeCanvas);
+
+    // 실수로 탭 닫기/새로고침 시 경고 (오프라인 평가 보호)
+    window.addEventListener('beforeunload', (e) => {
+      const hasData = state.records.trial1.appMeas !== null || state.records.trial2.appMeas !== null || state.history.length > 10;
+      if (hasData) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    });
+
+    el.btnStart.addEventListener('click', () => {
+      if (state.isSimulating && state.isPaused) {
+        state.isPaused = false;
+        const lastT = state.history.length > 0 ? state.history[state.history.length - 1].t : 0;
+        state.startTimePerf = performance.now() - lastT * 1000;
+        updateControlButtons();
+        return;
+      }
+      startMicrophone();
+    });
+
+    el.btnPause.addEventListener('click', pauseMeasurement);
+    el.btnClear.addEventListener('click', clearGraphData);
+    el.btnApplyF0.addEventListener('click', applyF0Input);
+    el.inputF0.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') applyF0Input();
+    });
+    el.recordF0Box.addEventListener('click', () => el.inputF0.focus());
+
+    // 예시 파형 시뮬레이션 버튼
+    el.btnSimulate.addEventListener('click', () => {
+      state.isSimulating = true;
+      state.isRunning = true;
+      state.isPaused = false;
+      state.history = [];
+      state.selectedPoint = null;
+      el.scrubToolbar.classList.add('hidden');
+      state.startTimePerf = performance.now();
+      updateControlButtons();
+      showToast('예시 도플러 파형 시뮬레이션을 실행합니다.', 'info');
+    });
+
+    // 감도 슬라이더
+    el.thresholdSlider.addEventListener('input', (e) => {
+      state.thresholdDb = Number(e.target.value);
+      el.thresholdValue.textContent = `${state.thresholdDb} dB`;
+      saveToStorage();
+    });
+
+    // Y축 표시 범위 선택
+    el.ySpanSelect.addEventListener('change', (e) => {
+      state.ySpanHz = Number(e.target.value);
+      saveToStorage();
+      drawGraph();
+    });
+
+    // 그래프 터치 및 마우스 드래그 선택
+    let isPointerDown = false;
+    el.canvasWrapper.addEventListener('pointerdown', (e) => {
+      isPointerDown = true;
+      handleCanvasPointer(e.clientX);
+    });
+    el.canvasWrapper.addEventListener('pointermove', (e) => {
+      if (isPointerDown) handleCanvasPointer(e.clientX);
+    });
+    window.addEventListener('pointerup', () => {
+      isPointerDown = false;
+    });
+
+    // 수동 터치 선택 지점을 다가감/멀어짐 후보로 지정
+    el.btnAssignApproach.addEventListener('click', () => {
+      if (!state.selectedPoint) return;
+      state.peakApproach = { ...state.selectedPoint };
+      updateCandidateDisplay();
+      drawGraph();
+      showToast(`다가갈 때 진동수를 ${state.peakApproach.freq.toFixed(1)} Hz로 지정했습니다.`, 'success');
+    });
+
+    el.btnAssignRecede.addEventListener('click', () => {
+      if (!state.selectedPoint) return;
+      state.peakRecede = { ...state.selectedPoint };
+      updateCandidateDisplay();
+      drawGraph();
+      showToast(`멀어질 때 진동수를 ${state.peakRecede.freq.toFixed(1)} Hz로 지정했습니다.`, 'success');
+    });
+
+    // 1회 / 2회 기록 저장
+    el.btnSaveTrial1.addEventListener('click', () => saveCandidateToTrial('trial1'));
+    el.btnSaveTrial2.addEventListener('click', () => saveCandidateToTrial('trial2'));
+
+    // 기록 초기화 모달
+    el.btnResetRecords.addEventListener('click', () => {
+      el.confirmModal.classList.remove('hidden');
+    });
+    el.btnConfirmCancel.addEventListener('click', () => {
+      el.confirmModal.classList.add('hidden');
+    });
+    el.btnConfirmOk.addEventListener('click', () => {
+      state.f0 = null;
+      state.peakApproach = null;
+      state.peakRecede = null;
+      state.records = {
+        trial1: { appMeas: null, appDiff: null, recMeas: null, recDiff: null },
+        trial2: { appMeas: null, appDiff: null, recMeas: null, recDiff: null }
+      };
+      saveToStorage();
+      updateF0Display();
+      updateCandidateDisplay();
+      renderRecordsTable();
+      drawGraph();
+      el.confirmModal.classList.add('hidden');
+      showToast('정지 기준 및 1회·2회 기록표가 초기화되었습니다.', 'info');
+    });
+
+    // 전체화면 전환
+    el.btnFullscreen.addEventListener('click', async () => {
+      try {
+        if (!document.fullscreenElement) {
+          await document.documentElement.requestFullscreen();
+          el.btnFullscreen.textContent = '전체화면 종료';
+        } else {
+          await document.exitFullscreen();
+          el.btnFullscreen.textContent = '전체화면';
+        }
+      } catch (e) {
+        showToast('전체화면 전환이 지원되지 않는 환경입니다.', 'warn');
+      }
+    });
+
+    // 초기화 실행
+    window.addEventListener('load', () => {
+      loadFromStorage();
+      updateNetworkStatus();
+      updateF0Display();
+      renderRecordsTable();
+      resizeCanvas();
+      requestAnimationFrame(mainLoop);
+    });
+  </script>
+</body>
+</html>
