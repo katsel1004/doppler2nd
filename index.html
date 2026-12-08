@@ -1,0 +1,1500 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>도플러 효과 진동수 측정기</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-sub: #f8fafc;
+      --border: #cbd5e1;
+      --border-light: #e2e8f0;
+      --text: #0f172a;
+      --text-sub: #475569;
+      --text-muted: #64748b;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --primary-soft: #eff6ff;
+      --approach: #dc2626;
+      --approach-soft: #fef2f2;
+      --recede: #0284c7;
+      --recede-soft: #f0f9ff;
+      --success: #059669;
+      --success-soft: #ecfdf5;
+      --warn: #d97706;
+      --warn-soft: #fffbeb;
+      --radius: 14px;
+      --shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+      overscroll-behavior-y: contain;
+      user-select: none;
+    }
+
+    input {
+      user-select: text;
+    }
+
+    .app-shell {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 12px 16px 16px;
+      gap: 12px;
+    }
+
+    /* Header */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--surface);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius);
+      padding: 10px 16px;
+      box-shadow: var(--shadow);
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .title-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .title-badge {
+      background: #0f172a;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 9px;
+      border-radius: 7px;
+      letter-spacing: -0.02em;
+    }
+
+    .title-group h1 {
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--text);
+    }
+
+    .status-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12.5px;
+      font-weight: 700;
+      padding: 5px 11px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+    }
+
+    .pill .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+
+    .pill-offline {
+      background: var(--success-soft);
+      color: var(--success);
+      border-color: #a7f3d0;
+    }
+    .pill-offline .dot { background: var(--success); }
+
+    .pill-online {
+      background: var(--warn-soft);
+      color: var(--warn);
+      border-color: #fde68a;
+    }
+    .pill-online .dot { background: var(--warn); }
+
+    .pill-mic-off {
+      background: #f1f5f9;
+      color: var(--text-sub);
+      border-color: var(--border);
+    }
+    .pill-mic-off .dot { background: #94a3b8; }
+
+    .pill-mic-on {
+      background: #fef2f2;
+      color: #dc2626;
+      border-color: #fecaca;
+    }
+    .pill-mic-on .dot {
+      background: #dc2626;
+      animation: pulse 1.2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+
+    /* Main 2-column Grid */
+    .main-grid {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1.55fr 1fr;
+      gap: 12px;
+      min-height: 0;
+    }
+
+    @media (max-width: 960px) {
+      .main-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .card-title {
+      font-size: 15px;
+      font-weight: 800;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .step-chip {
+      background: var(--primary-soft);
+      color: var(--primary);
+      font-size: 12px;
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
+
+    /* Live Readout Banner (2-column: Live Freq & Input f0) */
+    .readout-row {
+      display: grid;
+      grid-template-columns: 1.25fr 1fr;
+      gap: 10px;
+    }
+
+    .metric-box {
+      background: var(--surface-sub);
+      border: 1px solid var(--border-light);
+      border-radius: 11px;
+      padding: 10px 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    .metric-box.primary-metric {
+      background: #0f172a;
+      color: #ffffff;
+      border-color: #0f172a;
+    }
+
+    .metric-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 3px;
+    }
+
+    .primary-metric .metric-label {
+      color: #94a3b8;
+    }
+
+    .metric-value {
+      font-size: 30px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+    }
+
+    .metric-value.sub-val {
+      font-size: 23px;
+      color: var(--primary);
+    }
+
+    .metric-value.sub-val.empty {
+      color: var(--warn);
+      font-size: 20px;
+    }
+
+    .metric-unit {
+      font-size: 14px;
+      font-weight: 600;
+      margin-left: 3px;
+      opacity: 0.85;
+    }
+
+    /* Graph Canvas Area */
+    .graph-wrapper {
+      position: relative;
+      flex: 1;
+      min-height: 300px;
+      background: #ffffff;
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+
+    canvas#freqCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    .graph-lock-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(248, 250, 252, 0.93);
+      backdrop-filter: blur(2px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 20px;
+      gap: 8px;
+    }
+
+    .graph-lock-overlay.hidden {
+      display: none;
+    }
+
+    .lock-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: var(--primary-soft);
+      color: var(--primary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      font-weight: 800;
+      margin-bottom: 2px;
+    }
+
+    .lock-title {
+      font-size: 15.5px;
+      font-weight: 800;
+      color: var(--text);
+    }
+
+    .lock-desc {
+      font-size: 13px;
+      color: var(--text-sub);
+      line-height: 1.55;
+      max-width: 400px;
+    }
+
+    /* Controls Bar */
+    .controls-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .btn-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 700;
+      border-radius: 10px;
+      padding: 9px 14px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background 0.15s, border-color 0.15s, transform 0.05s;
+    }
+
+    button:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #ffffff;
+      border-color: var(--primary);
+    }
+    .btn-primary:hover:not(:disabled) {
+      background: var(--primary-hover);
+    }
+
+    .btn-stop {
+      background: #dc2626;
+      color: #ffffff;
+      border-color: #dc2626;
+    }
+
+    .btn-pause {
+      background: #0f172a;
+      color: #ffffff;
+      border-color: #0f172a;
+    }
+
+    .btn-sm {
+      padding: 6px 10px;
+      font-size: 12.5px;
+      border-radius: 8px;
+    }
+
+    .slider-control {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--surface-sub);
+      border: 1px solid var(--border-light);
+      padding: 6px 11px;
+      border-radius: 10px;
+      font-size: 12.5px;
+      color: var(--text-sub);
+      font-weight: 600;
+    }
+
+    .slider-control input[type="range"] {
+      width: 90px;
+      accent-color: var(--primary);
+    }
+
+    /* Right Panel: Step 3 Input & Recording Table */
+    .f0-setup-box {
+      background: var(--surface-sub);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .f0-guide {
+      font-size: 12.5px;
+      color: var(--text-sub);
+      line-height: 1.45;
+    }
+
+    .f0-input-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .f0-input-wrap {
+      position: relative;
+      flex: 1;
+      display: flex;
+      align-items: center;
+    }
+
+    .f0-input-wrap input {
+      width: 100%;
+      font-family: inherit;
+      font-size: 17px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      padding: 8px 36px 8px 12px;
+      border: 1.5px solid var(--border);
+      border-radius: 9px;
+      background: #ffffff;
+      color: var(--text);
+      outline: none;
+    }
+
+    .f0-input-wrap input:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+    }
+
+    .f0-input-wrap span {
+      position: absolute;
+      right: 11px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+
+    .f0-active-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--primary-soft);
+      border: 1px solid #bfdbfe;
+      color: #1e40af;
+      padding: 7px 11px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .f0-active-banner.visible {
+      display: flex;
+    }
+
+    /* Peak Capture Box */
+    .peak-panel {
+      background: var(--surface-sub);
+      border: 1px solid var(--border-light);
+      border-radius: 11px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .peak-panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text-sub);
+    }
+
+    .peak-panel-head span.sub {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--primary);
+    }
+
+    .peak-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .peak-item {
+      background: #ffffff;
+      border: 1.5px solid var(--border-light);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+
+    .peak-item.approach {
+      border-color: #fecaca;
+      background: #fffafa;
+    }
+
+    .peak-item.recede {
+      border-color: #bae6fd;
+      background: #f8fcff;
+    }
+
+    .peak-item-label {
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .peak-item.approach .peak-item-label { color: var(--approach); }
+    .peak-item.recede .peak-item-label { color: var(--recede); }
+
+    .peak-item-val {
+      font-size: 20px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+    }
+
+    .capture-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    /* Unified Worksheet Table Card */
+    .table-card {
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      overflow: hidden;
+      background: #ffffff;
+    }
+
+    .table-card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 9px 12px;
+      background: #f8fafc;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .table-card-title {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--text);
+    }
+
+    .table-card-note {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    table.record-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .record-table th, .record-table td {
+      border-bottom: 1px solid var(--border-light);
+      border-right: 1px solid var(--border-light);
+      padding: 9px 8px;
+    }
+
+    .record-table th:last-child, .record-table td:last-child {
+      border-right: none;
+    }
+
+    .record-table tbody tr:last-child th,
+    .record-table tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    .record-table thead th {
+      background: #f1f5f9;
+      font-weight: 800;
+      color: var(--text);
+    }
+
+    .th-approach {
+      color: var(--approach) !important;
+      background: var(--approach-soft) !important;
+    }
+
+    .th-recede {
+      color: var(--recede) !important;
+      background: var(--recede-soft) !important;
+    }
+
+    .td-val {
+      font-weight: 800;
+      font-size: 14.5px;
+      color: var(--text);
+    }
+
+    .helper-note {
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.45;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 상단 헤더 -->
+    <header class="topbar">
+      <div class="title-group">
+        <span class="title-badge">역학과 에너지</span>
+        <h1>도플러 효과 진동수 측정기</h1>
+      </div>
+      <div class="status-group">
+        <span id="netBadge" class="pill pill-online">
+          <span class="dot"></span>
+          <span id="netText">네트워크 확인 중</span>
+        </span>
+        <span id="micBadge" class="pill pill-mic-off">
+          <span class="dot"></span>
+          <span id="micText">마이크 대기 중</span>
+        </span>
+        <button type="button" id="resetAllBtn" class="btn-sm" title="모든 입력과 기록 초기화">전체 초기화</button>
+      </div>
+    </header>
+
+    <!-- 메인 영역 -->
+    <main class="main-grid">
+      <!-- 왼쪽: 실시간 수치 및 f-t 그래프 -->
+      <section class="card">
+        <div class="card-header">
+          <div class="card-title">
+            <span class="step-chip">실시간 측정</span>
+            <span>진동수–시간(<i>f</i>–<i>t</i>) 그래프</span>
+          </div>
+          <span id="cursorReadout" class="helper-note">그래프를 터치하면 해당 시점의 진동수를 확인할 수 있습니다.</span>
+        </div>
+
+        <div class="readout-row">
+          <div class="metric-box primary-metric">
+            <div class="metric-label">현재 측정 진동수</div>
+            <div class="metric-value">
+              <span id="liveFreq">---.-</span><span class="metric-unit">Hz</span>
+            </div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-label">입력된 정지 진동수 (<i>f</i><sub>0</sub>)</div>
+            <div class="metric-value sub-val empty" id="displayF0Box">
+              <span id="displayF0">미입력</span><span class="metric-unit" id="displayF0Unit"></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="graph-wrapper" id="graphWrapper">
+          <canvas id="freqCanvas"></canvas>
+          <div class="graph-lock-overlay" id="graphLockOverlay">
+            <div class="lock-icon"><i>f</i><sub>0</sub></div>
+            <div class="lock-title">정지 상태 진동수를 먼저 측정해 입력하세요</div>
+            <div class="lock-desc">
+              1. <strong>[측정 시작]</strong>을 누른 뒤 음원과 기기를 정지시키고 <strong>현재 측정 진동수</strong>를 읽으세요.<br />
+              2. 오른쪽 <strong>정지 상태 진동수(<i>f</i><sub>0</sub>)</strong> 칸에 측정값을 입력하고 <strong>[기준 적용]</strong>을 누르면 그래프가 그려집니다.
+            </div>
+          </div>
+        </div>
+
+        <div class="controls-bar">
+          <div class="btn-group">
+            <button type="button" id="startBtn" class="btn-primary">측정 시작</button>
+            <button type="button" id="pauseBtn" class="btn-pause" disabled>일시정지 · 피크 확인</button>
+            <button type="button" id="clearGraphBtn" disabled>그래프 지우기</button>
+          </div>
+          <div class="slider-control">
+            <label for="thresholdSlider">소리 감도</label>
+            <input type="range" id="thresholdSlider" min="-85" max="-35" step="1" value="-65" />
+            <span id="thresholdVal">-65 dB</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 오른쪽: 과정 3 정지 진동수 입력 & 과정 4~6 기록표 -->
+      <section class="card">
+        <div class="card-header">
+          <div class="card-title">
+            <span class="step-chip">과정 3</span>
+            <span>정지 상태 진동수(<i>f</i><sub>0</sub>) 설정</span>
+          </div>
+        </div>
+
+        <div class="f0-setup-box">
+          <p class="f0-guide">
+            음원(A)과 태블릿(B)을 모두 정지시킨 상태에서 측정한 진동수를 활동지 <strong>(2)</strong>에 기록하고 아래에 입력하세요.
+          </p>
+          <div class="f0-input-row">
+            <div class="f0-input-wrap">
+              <input type="number" id="f0Input" step="0.1" min="100" max="10000" placeholder="측정한 진동수 입력" inputmode="decimal" />
+              <span>Hz</span>
+            </div>
+            <button type="button" id="applyF0Btn" class="btn-primary">기준 적용</button>
+          </div>
+          <div class="f0-active-banner" id="f0ActiveBanner">
+            <span>기준선 설정 완료: <strong id="f0BannerVal">0.0</strong> Hz</span>
+            <button type="button" id="unlockF0Btn" class="btn-sm">다시 입력</button>
+          </div>
+        </div>
+
+        <div class="card-header" style="margin-top: 2px;">
+          <div class="card-title">
+            <span class="step-chip">과정 4~6</span>
+            <span>구간 최고·최저 진동수 확인 및 기록</span>
+          </div>
+        </div>
+
+        <div class="peak-panel">
+          <div class="peak-panel-head">
+            <span>현재 그래프 분석 피크</span>
+            <span class="sub">구간 최고·최저 진동수</span>
+          </div>
+          <div class="peak-grid">
+            <div class="peak-item approach">
+              <div class="peak-item-label">다가갈 때 최고 (<i>f</i><sub>최고</sub>)</div>
+              <div class="peak-item-val" id="peakMaxVal">---.- Hz</div>
+            </div>
+            <div class="peak-item recede">
+              <div class="peak-item-label">멀어질 때 최저 (<i>f</i><sub>최저</sub>)</div>
+              <div class="peak-item-val" id="peakMinVal">---.- Hz</div>
+            </div>
+          </div>
+          <div class="capture-actions">
+            <button type="button" id="saveTrial1Btn" class="btn-primary" disabled>↓ 1회 기록표에 담기</button>
+            <button type="button" id="saveTrial2Btn" class="btn-pause" disabled>↓ 2회 기록표에 담기</button>
+          </div>
+        </div>
+
+        <div class="table-card">
+          <div class="table-card-header">
+            <span class="table-card-title">(3) 음원(A)이 움직이는 경우 측정값 표</span>
+            <span class="table-card-note">차잇값은 활동지에 직접 계산</span>
+          </div>
+          <table class="record-table">
+            <thead>
+              <tr>
+                <th style="width: 16%;">구분</th>
+                <th style="width: 20%;">항목</th>
+                <th class="th-approach" style="width: 32%;">다가갈 때 (Hz)</th>
+                <th class="th-recede" style="width: 32%;">멀어질 때 (Hz)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th>1회</th>
+                <th>측정값</th>
+                <td class="td-val" id="t1AppVal">-</td>
+                <td class="td-val" id="t1RecVal">-</td>
+              </tr>
+              <tr>
+                <th>2회</th>
+                <th>측정값</th>
+                <td class="td-val" id="t2AppVal">-</td>
+                <td class="td-val" id="t2RecVal">-</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p class="helper-note">
+          * 수레를 왕복시킨 뒤 <strong>[일시정지 · 피크 확인]</strong>을 누르면 최고·최저 진동수가 자동 추출됩니다. 측정값을 활동지에 옮긴 뒤 차잇값과 음원의 속력을 직접 계산하세요.
+        </p>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    // 1. 오프라인 캐싱 서비스 워커 등록
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+
+    // 2. 상태 관리 및 로컬 저장소 복원
+    const STORAGE_KEY = 'doppler_lab_state_v2';
+    const state = {
+      isRunning: false,
+      isPaused: false,
+      f0: null,
+      thresholdDb: -65,
+      history: [], // { t: number (sec), f: number | null }
+      startTime: 0,
+      pausedElapsed: 0,
+      windowSeconds: 8,
+      selectedIndex: null,
+      detectedMax: null,
+      detectedMin: null,
+      trials: {
+        1: { appVal: null, recVal: null },
+        2: { appVal: null, recVal: null }
+      }
+    };
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          f0: state.f0,
+          thresholdDb: state.thresholdDb,
+          trials: state.trials
+        }));
+      } catch (e) {}
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (typeof parsed.thresholdDb === 'number') {
+          state.thresholdDb = parsed.thresholdDb;
+        }
+        if (typeof parsed.f0 === 'number' && parsed.f0 > 0) {
+          state.f0 = parsed.f0;
+        }
+        if (parsed.trials) {
+          [1, 2].forEach((n) => {
+            if (parsed.trials[n]) {
+              state.trials[n] = {
+                appVal: typeof parsed.trials[n].appVal === 'number' ? parsed.trials[n].appVal : null,
+                recVal: typeof parsed.trials[n].recVal === 'number' ? parsed.trials[n].recVal : null
+              };
+            }
+          });
+        }
+      } catch (e) {}
+    }
+
+    // DOM 요소 참조
+    const netBadge = document.getElementById('netBadge');
+    const netText = document.getElementById('netText');
+    const micBadge = document.getElementById('micBadge');
+    const micText = document.getElementById('micText');
+    const liveFreqEl = document.getElementById('liveFreq');
+    const displayF0Box = document.getElementById('displayF0Box');
+    const displayF0El = document.getElementById('displayF0');
+    const displayF0UnitEl = document.getElementById('displayF0Unit');
+    const graphLockOverlay = document.getElementById('graphLockOverlay');
+    const cursorReadout = document.getElementById('cursorReadout');
+
+    const startBtn = document.getElementById('startBtn');
+    const pauseBtn = document.getElementById('pauseBtn');
+    const clearGraphBtn = document.getElementById('clearGraphBtn');
+    const resetAllBtn = document.getElementById('resetAllBtn');
+    const thresholdSlider = document.getElementById('thresholdSlider');
+    const thresholdVal = document.getElementById('thresholdVal');
+
+    const f0Input = document.getElementById('f0Input');
+    const applyF0Btn = document.getElementById('applyF0Btn');
+    const unlockF0Btn = document.getElementById('unlockF0Btn');
+    const f0ActiveBanner = document.getElementById('f0ActiveBanner');
+    const f0BannerVal = document.getElementById('f0BannerVal');
+
+    const peakMaxVal = document.getElementById('peakMaxVal');
+    const peakMinVal = document.getElementById('peakMinVal');
+    const saveTrial1Btn = document.getElementById('saveTrial1Btn');
+    const saveTrial2Btn = document.getElementById('saveTrial2Btn');
+
+    const canvas = document.getElementById('freqCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // 네트워크 상태 표시 업데이트
+    function updateNetworkStatus() {
+      if (navigator.onLine) {
+        netBadge.className = 'pill pill-online';
+        netText.textContent = '온라인 연결됨';
+      } else {
+        netBadge.className = 'pill pill-offline';
+        netText.textContent = '오프라인 상태 (Wi-Fi 꺼짐)';
+      }
+    }
+    window.addEventListener('online', updateNetworkStatus);
+    window.addEventListener('offline', updateNetworkStatus);
+
+    // f0 UI 동기화
+    function syncF0UI() {
+      if (state.f0 !== null) {
+        displayF0Box.classList.remove('empty');
+        displayF0El.textContent = state.f0.toFixed(1);
+        displayF0UnitEl.textContent = 'Hz';
+        f0Input.value = state.f0.toFixed(1);
+        f0Input.disabled = true;
+        applyF0Btn.disabled = true;
+        f0BannerVal.textContent = state.f0.toFixed(1);
+        f0ActiveBanner.classList.add('visible');
+        graphLockOverlay.classList.add('hidden');
+      } else {
+        displayF0Box.classList.add('empty');
+        displayF0El.textContent = '미입력';
+        displayF0UnitEl.textContent = '';
+        f0Input.disabled = false;
+        applyF0Btn.disabled = false;
+        f0ActiveBanner.classList.remove('visible');
+        graphLockOverlay.classList.remove('hidden');
+      }
+      updatePeaksFromHistory();
+      renderTable();
+      drawGraph();
+    }
+
+    function renderTable() {
+      [1, 2].forEach((num) => {
+        const t = state.trials[num];
+        document.getElementById(`t${num}AppVal`).textContent = t.appVal !== null ? `${t.appVal.toFixed(1)} Hz` : '-';
+        document.getElementById(`t${num}RecVal`).textContent = t.recVal !== null ? `${t.recVal.toFixed(1)} Hz` : '-';
+      });
+    }
+
+    // Web Audio API 변수
+    let audioCtx = null;
+    let analyser = null;
+    let mediaStream = null;
+    let freqData = null;
+    let rafId = null;
+    let smoothedFreq = null;
+
+    async function toggleMic() {
+      if (state.isRunning) {
+        stopMic();
+        return;
+      }
+      try {
+        mediaStream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: false,
+            noiseSuppression: false,
+            autoGainControl: false,
+            channelCount: 1
+          }
+        });
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AudioContextClass();
+        const source = audioCtx.createMediaStreamSource(mediaStream);
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 16384;
+        analyser.smoothingTimeConstant = 0.25;
+        source.connect(analyser);
+        freqData = new Float32Array(analyser.frequencyBinCount);
+
+        state.isRunning = true;
+        state.isPaused = false;
+        state.history = [];
+        state.selectedIndex = null;
+        state.startTime = performance.now();
+        smoothedFreq = null;
+
+        startBtn.textContent = '측정 종료';
+        startBtn.className = 'btn-stop';
+        pauseBtn.disabled = false;
+        pauseBtn.textContent = '일시정지 · 피크 확인';
+        clearGraphBtn.disabled = false;
+
+        micBadge.className = 'pill pill-mic-on';
+        micText.textContent = '마이크 측정 중';
+
+        loop();
+      } catch (err) {
+        alert('마이크 권한을 허용해야 진동수를 측정할 수 있습니다. 브라우저 설정에서 마이크 권한을 확인해 주세요.');
+      }
+    }
+
+    function stopMic() {
+      state.isRunning = false;
+      state.isPaused = false;
+      if (rafId) cancelAnimationFrame(rafId);
+      if (mediaStream) {
+        mediaStream.getTracks().forEach((track) => track.stop());
+        mediaStream = null;
+      }
+      if (audioCtx) {
+        audioCtx.close().catch(() => {});
+        audioCtx = null;
+      }
+      startBtn.textContent = '측정 시작';
+      startBtn.className = 'btn-primary';
+      pauseBtn.disabled = true;
+      pauseBtn.textContent = '일시정지 · 피크 확인';
+      micBadge.className = 'pill pill-mic-off';
+      micText.textContent = '마이크 대기 중';
+    }
+
+    // 고정밀 주파수 추출 (FFT + Parabolic 보간)
+    function detectFrequency() {
+      if (!analyser || !audioCtx) return null;
+      analyser.getFloatFrequencyData(freqData);
+      const sampleRate = audioCtx.sampleRate;
+      const binWidth = sampleRate / analyser.fftSize;
+
+      // f0 설정 전에는 가청 고음역 버저 대역(800~5000 Hz), 설정 후에는 f0 ± 180 Hz 범위 탐색
+      const minHz = state.f0 !== null ? Math.max(200, state.f0 - 180) : 800;
+      const maxHz = state.f0 !== null ? Math.min(sampleRate / 2 - 100, state.f0 + 180) : 5000;
+
+      const startBin = Math.max(1, Math.floor(minHz / binWidth));
+      const endBin = Math.min(freqData.length - 2, Math.ceil(maxHz / binWidth));
+
+      let maxDb = -Infinity;
+      let peakBin = -1;
+
+      for (let i = startBin; i <= endBin; i++) {
+        if (freqData[i] > maxDb) {
+          maxDb = freqData[i];
+          peakBin = i;
+        }
+      }
+
+      if (peakBin < 1 || maxDb < state.thresholdDb) {
+        return null;
+      }
+
+      // 3점 파라볼릭 보간
+      const y0 = freqData[peakBin - 1];
+      const y1 = freqData[peakBin];
+      const y2 = freqData[peakBin + 1];
+      const denom = (y0 - 2 * y1 + y2);
+      let delta = 0;
+      if (Math.abs(denom) > 1e-6) {
+        delta = 0.5 * (y0 - y2) / denom;
+        delta = Math.max(-0.5, Math.min(0.5, delta));
+      }
+
+      const rawFreq = (peakBin + delta) * binWidth;
+      if (smoothedFreq === null || Math.abs(rawFreq - smoothedFreq) > 45) {
+        smoothedFreq = rawFreq;
+      } else {
+        smoothedFreq = smoothedFreq * 0.55 + rawFreq * 0.45;
+      }
+      return smoothedFreq;
+    }
+
+    function loop() {
+      if (!state.isRunning) return;
+      rafId = requestAnimationFrame(loop);
+
+      if (state.isPaused) return;
+
+      const now = performance.now();
+      const elapsed = (now - state.startTime) / 1000;
+      const freq = detectFrequency();
+
+      if (freq !== null) {
+        liveFreqEl.textContent = freq.toFixed(1);
+      } else {
+        liveFreqEl.textContent = '---.-';
+      }
+
+      // f0가 적용된 상태에서만 그래프 데이터 누적
+      if (state.f0 !== null) {
+        state.history.push({ t: elapsed, f: freq });
+        const cutoff = elapsed - 12;
+        while (state.history.length > 0 && state.history[0].t < cutoff) {
+          state.history.shift();
+        }
+        updatePeaksFromHistory();
+        drawGraph();
+      }
+    }
+
+    function updatePeaksFromHistory() {
+      if (state.f0 === null || state.history.length === 0) {
+        state.detectedMax = null;
+        state.detectedMin = null;
+        peakMaxVal.textContent = '---.- Hz';
+        peakMinVal.textContent = '---.- Hz';
+        saveTrial1Btn.disabled = true;
+        saveTrial2Btn.disabled = true;
+        return;
+      }
+
+      // 최근 8초 창 내 유효 데이터에서 최고/최저 탐색
+      const latestT = state.history[state.history.length - 1].t;
+      const minWindowT = latestT - state.windowSeconds;
+
+      let maxPoint = null;
+      let minPoint = null;
+
+      for (let i = 0; i < state.history.length; i++) {
+        const pt = state.history[i];
+        if (pt.t < minWindowT || pt.f === null) continue;
+        if (!maxPoint || pt.f > maxPoint.f) maxPoint = { ...pt, idx: i };
+        if (!minPoint || pt.f < minPoint.f) minPoint = { ...pt, idx: i };
+      }
+
+      state.detectedMax = maxPoint;
+      state.detectedMin = minPoint;
+
+      peakMaxVal.textContent = maxPoint ? `${maxPoint.f.toFixed(1)} Hz` : '---.- Hz';
+      peakMinVal.textContent = minPoint ? `${minPoint.f.toFixed(1)} Hz` : '---.- Hz';
+
+      const canSave = Boolean(maxPoint && minPoint);
+      saveTrial1Btn.disabled = !canSave;
+      saveTrial2Btn.disabled = !canSave;
+    }
+
+    // High-DPI 캔버스 렌더링
+    function drawGraph() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      if (canvas.width !== Math.round(rect.width * dpr) || canvas.height !== Math.round(rect.height * dpr)) {
+        canvas.width = Math.round(rect.width * dpr);
+        canvas.height = Math.round(rect.height * dpr);
+      }
+      ctx.save();
+      ctx.scale(dpr, dpr);
+
+      const w = rect.width;
+      const h = rect.height;
+      ctx.clearRect(0, 0, w, h);
+
+      if (state.f0 === null) {
+        ctx.restore();
+        return;
+      }
+
+      const pad = { top: 24, right: 20, bottom: 32, left: 68 };
+      const plotW = Math.max(10, w - pad.left - pad.right);
+      const plotH = Math.max(10, h - pad.top - pad.bottom);
+
+      // Y축 범위 동적 결정 (최소 f0 ± 35 Hz, 큰 편차 시 자동 확장)
+      let halfSpan = 35;
+      for (const pt of state.history) {
+        if (pt.f !== null) {
+          const dev = Math.abs(pt.f - state.f0);
+          if (dev + 8 > halfSpan) halfSpan = Math.ceil((dev + 8) / 5) * 5;
+        }
+      }
+      const fMax = state.f0 + halfSpan;
+      const fMin = state.f0 - halfSpan;
+
+      const yOf = (f) => pad.top + ((fMax - f) / (fMax - fMin)) * plotH;
+      const midY = yOf(state.f0);
+
+      // 위쪽(다가갈 때: f > f0) / 아래쪽(멀어질 때: f < f0) 배경 음영
+      ctx.fillStyle = 'rgba(220, 38, 38, 0.055)';
+      ctx.fillRect(pad.left, pad.top, plotW, midY - pad.top);
+
+      ctx.fillStyle = 'rgba(2, 132, 199, 0.055)';
+      ctx.fillRect(pad.left, midY, plotW, pad.top + plotH - midY);
+
+      // 영역 라벨
+      ctx.font = '700 11.5px -apple-system, BlinkMacSystemFont, "Malgun Gothic", sans-serif';
+      ctx.fillStyle = 'rgba(220, 38, 38, 0.72)';
+      ctx.textAlign = 'right';
+      ctx.fillText('▲ 다가갈 때 (진동수 증가)', pad.left + plotW - 8, pad.top + 16);
+
+      ctx.fillStyle = 'rgba(2, 132, 199, 0.75)';
+      ctx.fillText('▼ 멀어질 때 (진동수 감소)', pad.left + plotW - 8, pad.top + plotH - 8);
+
+      // 가로 격자선 및 Y축 눈금
+      const step = halfSpan <= 40 ? 10 : 20;
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      ctx.font = '600 11.5px -apple-system, BlinkMacSystemFont, sans-serif';
+
+      for (let df = -halfSpan; df <= halfSpan; df += step) {
+        if (Math.abs(df) < 0.1) continue;
+        const fVal = state.f0 + df;
+        const y = yOf(fVal);
+        if (y < pad.top || y > pad.top + plotH) continue;
+
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(pad.left, y);
+        ctx.lineTo(pad.left + plotW, y);
+        ctx.stroke();
+
+        ctx.fillStyle = '#64748b';
+        ctx.fillText(fVal.toFixed(0), pad.left - 8, y);
+      }
+      ctx.setLineDash([]);
+
+      // 기준선 (f0) 강조
+      ctx.strokeStyle = '#2563eb';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(pad.left, midY);
+      ctx.lineTo(pad.left + plotW, midY);
+      ctx.stroke();
+
+      ctx.fillStyle = '#1d4ed8';
+      ctx.font = '800 12px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.fillText(`f₀ ${state.f0.toFixed(1)}`, pad.left - 8, midY);
+
+      // 테두리
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(pad.left, pad.top, plotW, plotH);
+
+      // X축 시간 범위 계산
+      const latestT = state.history.length > 0 ? state.history[state.history.length - 1].t : state.windowSeconds;
+      const endT = Math.max(state.windowSeconds, latestT);
+      const startT = endT - state.windowSeconds;
+      const xOf = (t) => pad.left + ((t - startT) / state.windowSeconds) * plotW;
+
+      // X축 눈금
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = '#64748b';
+      ctx.font = '600 11px -apple-system, BlinkMacSystemFont, sans-serif';
+      const firstTick = Math.ceil(startT);
+      for (let t = firstTick; t <= Math.floor(endT); t++) {
+        const x = xOf(t);
+        ctx.strokeStyle = '#f1f5f9';
+        ctx.beginPath();
+        ctx.moveTo(x, pad.top);
+        ctx.lineTo(x, pad.top + plotH);
+        ctx.stroke();
+        ctx.fillText(`${t}s`, x, pad.top + plotH + 6);
+      }
+
+      // f-t 데이터 곡선 그리기
+      ctx.lineWidth = 2.8;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#0f172a';
+
+      let drawing = false;
+      ctx.beginPath();
+      for (let i = 0; i < state.history.length; i++) {
+        const pt = state.history[i];
+        if (pt.t < startT) continue;
+        if (pt.f === null) {
+          drawing = false;
+          continue;
+        }
+        const x = xOf(pt.t);
+        const y = Math.max(pad.top, Math.min(pad.top + plotH, yOf(pt.f)));
+        if (!drawing) {
+          ctx.moveTo(x, y);
+          drawing = true;
+        } else {
+          ctx.lineTo(x, y);
+        }
+      }
+      ctx.stroke();
+
+      // 최고/최저 피크 마커 표시
+      if (state.detectedMax && state.detectedMax.t >= startT) {
+        const mx = xOf(state.detectedMax.t);
+        const my = Math.max(pad.top, Math.min(pad.top + plotH, yOf(state.detectedMax.f)));
+        drawMarker(mx, my, '#dc2626', `최고 ${state.detectedMax.f.toFixed(1)} Hz`, -12);
+      }
+      if (state.detectedMin && state.detectedMin.t >= startT) {
+        const nx = xOf(state.detectedMin.t);
+        const ny = Math.max(pad.top, Math.min(pad.top + plotH, yOf(state.detectedMin.f)));
+        drawMarker(nx, ny, '#0284c7', `최저 ${state.detectedMin.f.toFixed(1)} Hz`, 16);
+      }
+
+      // 터치 선택 커서 표시
+      if (state.selectedIndex !== null && state.history[state.selectedIndex]) {
+        const sel = state.history[state.selectedIndex];
+        if (sel.f !== null && sel.t >= startT) {
+          const sx = xOf(sel.t);
+          const sy = Math.max(pad.top, Math.min(pad.top + plotH, yOf(sel.f)));
+          ctx.strokeStyle = '#475569';
+          ctx.lineWidth = 1.2;
+          ctx.setLineDash([4, 3]);
+          ctx.beginPath();
+          ctx.moveTo(sx, pad.top);
+          ctx.lineTo(sx, pad.top + plotH);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          ctx.fillStyle = '#0f172a';
+          ctx.beginPath();
+          ctx.arc(sx, sy, 5.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      ctx.restore();
+    }
+
+    function drawMarker(x, y, color, label, offsetY) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(x, y, 5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.font = '800 11.5px -apple-system, BlinkMacSystemFont, "Malgun Gothic", sans-serif';
+      const textW = ctx.measureText(label).width;
+      const boxW = textW + 10;
+      const boxH = 19;
+      let bx = x - boxW / 2;
+      bx = Math.max(72, Math.min(canvas.clientWidth - boxW - 22, bx));
+      let by = offsetY < 0 ? y - boxH - 7 : y + 7;
+      by = Math.max(26, Math.min(canvas.clientHeight - boxH - 34, by));
+
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      if (ctx.roundRect) {
+        ctx.roundRect(bx, by, boxW, boxH, 5);
+      } else {
+        ctx.rect(bx, by, boxW, boxH);
+      }
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, bx + boxW / 2, by + boxH / 2 + 0.5);
+    }
+
+    // 캔버스 터치/클릭으로 특정 시점 진동수 조회 (차잇값 미표시)
+    function handleCanvasInspect(clientX) {
+      if (state.f0 === null || state.history.length === 0) return;
+      const rect = canvas.getBoundingClientRect();
+      const padLeft = 68;
+      const padRight = 20;
+      const plotW = rect.width - padLeft - padRight;
+      const relX = Math.max(0, Math.min(plotW, clientX - rect.left - padLeft));
+
+      const latestT = state.history[state.history.length - 1].t;
+      const endT = Math.max(state.windowSeconds, latestT);
+      const startT = endT - state.windowSeconds;
+      const targetT = startT + (relX / plotW) * state.windowSeconds;
+
+      let bestIdx = null;
+      let bestDist = Infinity;
+      for (let i = 0; i < state.history.length; i++) {
+        const pt = state.history[i];
+        if (pt.f === null || pt.t < startT) continue;
+        const dist = Math.abs(pt.t - targetT);
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestIdx = i;
+        }
+      }
+
+      if (bestIdx !== null) {
+        state.selectedIndex = bestIdx;
+        const pt = state.history[bestIdx];
+        cursorReadout.innerHTML = `선택 지점: <strong>${pt.t.toFixed(2)}s</strong> / <strong>${pt.f.toFixed(1)} Hz</strong>`;
+        drawGraph();
+      }
+    }
+
+    canvas.addEventListener('pointerdown', (e) => handleCanvasInspect(e.clientX));
+    canvas.addEventListener('pointermove', (e) => {
+      if (e.buttons > 0 || e.pointerType === 'touch') {
+        handleCanvasInspect(e.clientX);
+      }
+    });
+
+    // 이벤트 리스너 연결
+    startBtn.addEventListener('click', toggleMic);
+
+    pauseBtn.addEventListener('click', () => {
+      if (!state.isRunning) return;
+      state.isPaused = !state.isPaused;
+      if (state.isPaused) {
+        state.pausedElapsed = (performance.now() - state.startTime) / 1000;
+        pauseBtn.textContent = '측정 재개';
+        micText.textContent = '일시정지됨 (피크 확인)';
+        updatePeaksFromHistory();
+        drawGraph();
+      } else {
+        state.startTime = performance.now() - state.pausedElapsed * 1000;
+        state.selectedIndex = null;
+        pauseBtn.textContent = '일시정지 · 피크 확인';
+        micText.textContent = '마이크 측정 중';
+      }
+    });
+
+    clearGraphBtn.addEventListener('click', () => {
+      state.history = [];
+      state.selectedIndex = null;
+      state.startTime = performance.now();
+      state.pausedElapsed = 0;
+      cursorReadout.textContent = '그래프를 터치하면 해당 시점의 진동수를 확인할 수 있습니다.';
+      updatePeaksFromHistory();
+      drawGraph();
+    });
+
+    thresholdSlider.addEventListener('input', () => {
+      state.thresholdDb = Number(thresholdSlider.value);
+      thresholdVal.textContent = `${state.thresholdDb} dB`;
+      saveState();
+    });
+
+    applyF0Btn.addEventListener('click', () => {
+      const val = parseFloat(f0Input.value);
+      if (isNaN(val) || val < 100 || val > 10000) {
+        alert('과정 3에서 측정한 정지 상태 진동수(Hz)를 올바르게 입력해 주세요.');
+        f0Input.focus();
+        return;
+      }
+      state.f0 = Math.round(val * 10) / 10;
+      state.history = [];
+      state.selectedIndex = null;
+      state.startTime = performance.now();
+      smoothedFreq = null;
+      saveState();
+      syncF0UI();
+    });
+
+    f0Input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') applyF0Btn.click();
+    });
+
+    unlockF0Btn.addEventListener('click', () => {
+      state.f0 = null;
+      state.history = [];
+      state.selectedIndex = null;
+      saveState();
+      syncF0UI();
+      f0Input.focus();
+    });
+
+    function saveToTrial(trialNum) {
+      if (state.f0 === null || !state.detectedMax || !state.detectedMin) return;
+      const appVal = Math.round(state.detectedMax.f * 10) / 10;
+      const recVal = Math.round(state.detectedMin.f * 10) / 10;
+
+      state.trials[trialNum] = { appVal, recVal };
+      saveState();
+      renderTable();
+    }
+
+    saveTrial1Btn.addEventListener('click', () => saveToTrial(1));
+    saveTrial2Btn.addEventListener('click', () => saveToTrial(2));
+
+    resetAllBtn.addEventListener('click', () => {
+      if (!confirm('입력한 정지 진동수와 1·2회 측정 기록을 모두 초기화할까요?')) return;
+      state.f0 = null;
+      state.history = [];
+      state.selectedIndex = null;
+      state.trials = {
+        1: { appVal: null, recVal: null },
+        2: { appVal: null, recVal: null }
+      };
+      f0Input.value = '';
+      cursorReadout.textContent = '그래프를 터치하면 해당 시점의 진동수를 확인할 수 있습니다.';
+      saveState();
+      syncF0UI();
+    });
+
+    window.addEventListener('resize', drawGraph);
+
+    // 초기화 실행
+    loadState();
+    thresholdSlider.value = state.thresholdDb;
+    thresholdVal.textContent = `${state.thresholdDb} dB`;
+    updateNetworkStatus();
+    syncF0UI();
+  </script>
+</body>
+</html>
